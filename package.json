@@ -58,8 +58,8 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
-    "@playwright/test": "1.65.0",
-    "@types/react": "19.3.0",
+    "@playwright/test": "1.65.1",
+    "@types/react": "19.3.3",
     "@typescript/typescript6": "6.0.2",
     "happy-dom": "21.0.4",
     "publint": "0.3.25",
