@@ -127,3 +127,29 @@ for (const declaration of ['async function', 'function*']) {
     assert.match(result.stderr, /no statically readable `const tools`/);
   }));
 }
+
+for (const [name, original, changed] of [
+  ['empty bulk list', 'provideContext({ tools })', 'provideContext({ tools: [] })'],
+  ['bulk spread overwrite', 'provideContext({ tools })', 'provideContext({ tools, ...{ tools: [] } })'],
+  ['unreachable loop', 'for (const tool of tools)', 'if (false) for (const tool of tools)'],
+  ['truncated loop', 'for (const tool of tools)', 'for (const tool of tools.slice(0, 1))'],
+  ['repeated first tool', 'registerTool(tool)', 'registerTool(searchTool)'],
+  ['premature break', 'modelContext.registerTool(tool);', 'modelContext.registerTool(tool); break;'],
+  ['skipped tool', 'modelContext.registerTool(tool);', 'if (tool === handoffTool) continue; modelContext.registerTool(tool);'],
+  ['duplicate call', 'modelContext.registerTool(tool);', 'modelContext.registerTool(tool); modelContext.registerTool(tool);'],
+  ['extra registration after dispatch', '    markRegistered();', '    modelContext.registerTool(searchTool); markRegistered();'],
+  ['mutation in options', 'registerTool(tool)', 'registerTool(tool, tools.pop())'],
+  ['shadowed tool', 'const tools = [', 'const searchTool = handoffTool; const tools = ['],
+  ['mutated list', 'let anyRegistered = false;', 'tools.pop(); let anyRegistered = false;'],
+  ['unrelated target', 'modelContext.registerTool(tool);', 'other.registerTool(tool);'],
+  ['premature return', 'let anyRegistered = false;', 'return; let anyRegistered = false;'],
+]) {
+  test(`registration must reach the host intact: ${name}`, () => fixture(root => {
+    const result = liveRegistrarFixture(root, literalTools, '', source => {
+      assert.ok(source.includes(original));
+      return source.replace(original, changed);
+    });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /no statically readable/);
+  }));
+}
