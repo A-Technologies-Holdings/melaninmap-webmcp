@@ -54,6 +54,8 @@
     "check:pack": "publint && attw --pack . --profile esm-only",
     "check": "npm run typecheck && npm run check:contract && npm run check:openapi && npm run check:compat && npm run build && npm run build:test && node --test && npm run check:pack && npm run check:artifact",
     "test:browser": "npm run build && npm run build:test && playwright test",
+    "demo": "npm run build && npm run build:test && node examples/localGateway.mjs",
+    "bench:stores": "npm run build && node scripts/benchmark-stores.mjs",
     "check:spec": "node scripts/check-spec-drift.mjs"
   },
   "devDependencies": {

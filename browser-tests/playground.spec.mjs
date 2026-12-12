@@ -116,7 +116,9 @@ test.describe("consent playground in a real browser", () => {
     await confirm.evaluate((button) =>
       button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
     );
-    await confirm.dispatchEvent("click");
+    await confirm.evaluate(button =>
+      button.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch" })),
+    );
 
     // A confirming click settles synchronously inside its own dispatch and
     // removes the dialog, so these checks are not racing anything.
@@ -313,4 +315,35 @@ test("a host that passes a client object as execute's second argument still gets
   await confirm.click();
   expect(await page.evaluate(() => window.__hostCall)).toEqual({ ok: true, count: 1 });
   await expect(page.locator("#count")).toHaveText("1");
+});
+
+test("narrow viewport with 200% text keeps both named actions reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openPlayground(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const { dialog, decline, confirm } = await requestOnce(page);
+  await expect(dialog).toHaveAccessibleDescription(new RegExp(escapeRegExp(DETAIL)));
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  for (const button of [decline, confirm]) {
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport();
+    await expect(button).toBeEnabled();
+  }
+  await decline.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#count")).toHaveText("0");
+});
+
+test("keyboard navigation returns to the safe choice before dismissal", async ({ page, browserName }) => {
+  await openPlayground(page);
+  const { decline, confirm } = await requestOnce(page);
+  // macOS WebKit uses Option+Tab for all controls with default keyboard settings.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Shift+" + tab);
+  await expect(decline).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#count")).toHaveText("0");
+  await expect(consentDialog(page)).toHaveCount(0);
 });

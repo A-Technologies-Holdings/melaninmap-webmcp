@@ -146,3 +146,12 @@ export async function digestCanonical(toolName: string, canonicalArgsText: strin
   if (subtle === undefined) throw new TypeError("argsDigest: WebCrypto (crypto.subtle) is unavailable");
   return hex(await subtle.digest("SHA-256", new TextEncoder().encode(preimage)));
 }
+
+/** Recursively freeze a fresh JSON value, so nobody downstream can change what was bound. */
+export function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}

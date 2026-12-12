@@ -5,8 +5,8 @@
     "path": "index.bs",
     "ref": "main",
     "url": "https://raw.githubusercontent.com/webmachinelearning/webmcp/main/index.bs",
-    "commit": "d61d0e6d297ddb6bff3510b1330dbb215c6ef43c",
-    "commitDate": "2026-09-30T16:26:41Z"
+    "commit": "818b5c0492a8a23a4ee8bc3d988416684a380f3f",
+    "commitDate": "2026-12-08T10:52:16Z"
   },
   "surface": {
     "idl": {
@@ -30,7 +30,7 @@
         "declaration": "dictionary ModelContextRegisterToolOptions",
         "members": [
           "AbortSignal signal",
-          "sequence<USVString> exposedTo"
+          "sequence<USVString> exposedTo = []"
         ]
       },
       "dictionary ModelContextTool": {
@@ -39,21 +39,10 @@
           "ToolAnnotations annotations",
           "USVString title",
           "object inputSchema",
+          "object outputSchema",
           "required DOMString description",
           "required DOMString name",
           "required ToolExecuteCallback execute"
-        ]
-      },
-      "dictionary RegisteredTool": {
-        "declaration": "dictionary RegisteredTool",
-        "members": [
-          "DOMString title",
-          "ToolAnnotations annotations",
-          "object inputSchema",
-          "required DOMString description",
-          "required DOMString name",
-          "required USVString origin",
-          "required Window window"
         ]
       },
       "dictionary ToolActivatedEventInit": {
@@ -92,12 +81,26 @@
       "interface ModelContext": {
         "declaration": "[Exposed=Window, SecureContext] interface ModelContext : EventTarget",
         "members": [
-          "Promise<DOMString> executeTool(RegisteredTool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {})",
-          "Promise<sequence<RegisteredTool>> getTools(optional ModelContextGetToolOptions options = {})",
+          "Promise<DOMString> executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {})",
+          "Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {})",
           "Promise<undefined> registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {})",
           "attribute EventHandler ontoolactivated",
           "attribute EventHandler ontoolcancel",
-          "attribute EventHandler ontoolchange"
+          "attribute EventHandler ontoolchange",
+          "undefined waitForToolsUntil(Promise<any> promise)"
+        ]
+      },
+      "interface Tool": {
+        "declaration": "[Exposed=Window, SecureContext] interface Tool",
+        "members": [
+          "readonly attribute DOMString description",
+          "readonly attribute DOMString name",
+          "readonly attribute DOMString title",
+          "readonly attribute USVString origin",
+          "readonly attribute WindowProxy? source",
+          "readonly attribute object? annotations",
+          "readonly attribute object? inputSchema",
+          "readonly attribute object? outputSchema"
         ]
       },
       "interface ToolActivatedEvent": {

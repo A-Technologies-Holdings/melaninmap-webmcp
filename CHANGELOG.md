@@ -7,6 +7,18 @@ versioned path.
 
 ## [Unreleased]
 
+- Enforce confirmation and proof deadlines even when timer delivery is late.
+- Preserve attempted registrations after synchronous host failures and
+  remove lifecycle listeners after rejected registrations.
+- Keep pending and unknown operations reserved. Skip unnecessary expiry
+  scans in the in-memory stores.
+- Add `snapshotConsentArgs` to the server export. The reference gateway
+  freezes normalized arguments, supports shared rate limiters and returns
+  a generic refusal on store or action errors. A refusal after an attempted
+  write requires reconciliation before any further attempt.
+- Add a local ticket demo, focused browser CI and Firefox and WebKit coverage.
+  Refresh the WebMCP draft snapshot without changing published schemas.
+
 ## [1.2.1] - 2026-11-21
 
 Patch release: `schemas/melaninmap.tools.json` `version` now tracks the

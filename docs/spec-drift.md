@@ -1,5 +1,25 @@
 # WebMCP spec drift
 
+## December 2026 review
+
+The [December 8 draft](https://github.com/webmachinelearning/webmcp/blob/818b5c0492a8a23a4ee8bc3d988416684a380f3f/index.bs)
+is the current mechanical baseline. Registration and the execution callback still
+use the signatures the gate consumes. The package forwards explicit exposure
+lists and otherwise leaves the new empty-list default to the host. Hosts can
+reject schemas that serialize to non-objects. A rejected promise releases
+the reservation. A synchronous throw leaves installation uncertain and retains
+the attempted name.
+
+Discovery now returns a `Tool` interface instead of the old `RegisteredTool`
+dictionary. The package registers tools and does not construct discovery
+handles. The native browser test passes the discovered handle back unchanged.
+The optional output schema and `waitForToolsUntil` are outside the helpers'
+current contract. Neither is required to request consent. Keep application
+startup coordination with the host and avoid inferring an output schema from
+a success value when the same tool can also return a refusal.
+
+## Historical comparison
+
 Recorded **2026-10-03** for SLA-1606. Package version compared: `1.0.0` on
 `main` (`src/types.ts`, `src/register.ts`, `src/defineTool.ts`).
 

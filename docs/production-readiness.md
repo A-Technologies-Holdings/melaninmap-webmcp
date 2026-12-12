@@ -123,6 +123,34 @@ framework-agnostic reference:
   (see SECURITY.md). A consent proof authorizes one bounded operation; it
   does not prove a human was present.
 
+### Shared storage and recovery
+
+Inject separate `issueLimiter` and `actionLimiter` objects. Each implements
+`check(remoteKey)` returning a rate-limit result synchronously or by promise.
+Use distinct namespaces and an atomic increment with expiry in a shared
+backend. These options replace local `issueLimit` and `actionLimit` settings.
+Unavailable limits deny the request. Monitor backend errors and saturation
+separately from the client response. Keep raw requests and proofs out of logs.
+
+1. Reserve the scoped operation key and argument fingerprint atomically.
+   Refuse mismatches and join matching in-flight work. Persist the same key
+   at the effect boundary with a unique constraint or downstream idempotency.
+2. Commit the result with the effect where possible. On lost acknowledgement,
+   keep the key blocked and reconcile against the authoritative transaction
+   record or provider using that key. A generic 403 cannot establish whether
+   an effect occurred. Do not issue a new key or retry automatically.
+3. Record the reconciliation decision. Restore a verified result for replay,
+   or allow another attempt only after establishing no write occurred. Escalate
+   unresolved cases to an operator. Never clear pending or unknown entries
+   just to regain capacity. Keep retry and operation stores separate.
+4. Before rollout, exercise concurrent duplicates across two instances,
+   backend timeouts, restart recovery and loss of the response after commit.
+   Verify one durable write and no disclosure of internal refusal details.
+
+Run `npm run bench:stores` in a checkout for local in-memory lookup timings
+at 100, 1,000 and 10,000 live entries. It excludes network and storage I/O
+and does not establish production throughput.
+
 ## Client half
 
 - Register with `registerAgentToolsWithFallback` so visitors without a

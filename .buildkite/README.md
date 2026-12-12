@@ -32,11 +32,15 @@ Create one Buildkite schedule on `main`, commit `HEAD`, at `30 3 * * * America/C
 
 ## Browser and spec-drift regression (SLA-1606)
 
+Ready PRs touching source, browser tests, examples, dependency manifests or
+browser CI configuration run both Chromium projects in a separate focused
+step. Reproduce with `bash scripts/buildkite-check.sh browser-focused`.
+
 Two more steps join the regression lanes above, on the union of their
 conditions: the nightly schedule on `main`, and PRs labelled `ci:full` or
 `ci:release` (or from a `release/*` branch). They never run in the focused
 ready-PR gate, and neither check is required. `Buildkite / WebMCP browser
-regression` installs Playwright's Chromium (`npx playwright install --with-deps chromium`,
+regression` installs Playwright's three engines (`npx playwright install --with-deps chromium firefox webkit`,
 cached on the agent) and runs `npm run test:browser`; failure traces and
 screenshots upload from `test-results/browser/`. `Buildkite / WebMCP spec drift`
 runs `npm run check:spec`: exit 1 is upstream drift, exit 3 means the spec no

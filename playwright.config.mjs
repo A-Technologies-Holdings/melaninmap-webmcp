@@ -1,7 +1,7 @@
 // Real-browser consent suite. Run with `npm run test:browser`, which builds
 // dist/ and .test-build/ first. Not part of `npm run check`: it needs a
-// browser binary (`npx playwright install chromium`) and runs in the
-// full/nightly regression lane, not the focused PR gate.
+// browser binaries (`npx playwright install chromium firefox webkit`).
+// Focused PR checks select both Chromium projects.
 import { defineConfig, devices } from "@playwright/test";
 
 const ci = Boolean(process.env.CI || process.env.BUILDKITE);
@@ -24,6 +24,11 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    ...["firefox", "webkit"].map(browserName => ({
+      name: browserName,
+      testIgnore: "**/webmcp-host.spec.mjs",
+      use: { browserName },
+    })),
     {
       // No WebMCP: the page-only path most visitors get today.
       name: "chromium",

@@ -6,7 +6,7 @@ Status: CG-DRAFT
 
 <!--
   Test fixture for scripts/check-spec-drift.mjs. Excerpted verbatim from
-  https://github.com/webmachinelearning/webmcp/blob/d61d0e6d297ddb6bff3510b1330dbb215c6ef43c/index.bs
+  https://github.com/webmachinelearning/webmcp/blob/818b5c0492a8a23a4ee8bc3d988416684a380f3f/index.bs
   (every IDL block plus the permissions-policy definition, with a little
   surrounding prose). Copyright W3C Web Machine Learning Community Group
   contributors, under the W3C Software and Document License:
@@ -31,8 +31,9 @@ Prose that the extractor must ignore.
 [Exposed=Window, SecureContext]
 interface ModelContext : EventTarget {
   Promise<undefined> registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {});
-  Promise<sequence<RegisteredTool>> getTools(optional ModelContextGetToolOptions options = {});
-  Promise<DOMString> executeTool(RegisteredTool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {});
+  undefined waitForToolsUntil(Promise<any> promise);
+  Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {});
+  Promise<DOMString> executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {});
 
   attribute EventHandler ontoolchange;
   attribute EventHandler ontoolactivated;
@@ -52,6 +53,7 @@ dictionary ModelContextTool {
   USVString title;
   required DOMString description;
   object inputSchema;
+  object outputSchema;
   required ToolExecuteCallback execute;
   ToolAnnotations annotations;
 };
@@ -76,7 +78,7 @@ Prose that the extractor must ignore.
 
 <xmp class="idl">
 dictionary ModelContextRegisterToolOptions {
-  sequence<USVString> exposedTo;
+  sequence<USVString> exposedTo = [];
   AbortSignal signal;
 };
 </xmp>
@@ -101,22 +103,24 @@ dictionary ModelContextExecuteToolOptions {
 };
 </xmp>
 
-<h4 id="registered-tool">RegisteredTool Dictionary</h4>
+<h4 id="tool">Tool Interface</h4>
 
 Prose that the extractor must ignore.
 
 <xmp class="idl">
-dictionary RegisteredTool {
-  required DOMString name;
+[Exposed=Window, SecureContext]
+interface Tool {
+  readonly attribute DOMString name;
   // `title` can be exposed as a `DOMString` since it was taken in by a
   // `USVString`, meaning all unmatched surrogate processing has already been
   // done, and there's no need to do it again on tool exposure.
-  DOMString title;
-  required DOMString description;
-  object inputSchema;
-  required Window window;
-  required USVString origin;
-  ToolAnnotations annotations;
+  readonly attribute DOMString title;
+  readonly attribute DOMString description;
+  readonly attribute object? inputSchema;
+  readonly attribute object? outputSchema;
+  readonly attribute WindowProxy? source;
+  readonly attribute USVString origin;
+  readonly attribute object? annotations;
 };
 </xmp>
 

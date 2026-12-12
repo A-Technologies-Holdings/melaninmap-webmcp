@@ -7,6 +7,7 @@ name: check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   schedule:
@@ -35,6 +36,34 @@ jobs:
           node-version: 22
           cache: npm
       - run: bash scripts/buildkite-check.sh package
+
+  browser-focused:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check browser-related paths
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet "$BASE...$TIP" -- src browser-tests examples playwright.config.mjs 'package*.json' scripts/buildkite-check.sh .github/workflows/check.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.changes.outputs.run == 'true'
+        run: bash scripts/buildkite-check.sh browser-focused
 
   regression:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
