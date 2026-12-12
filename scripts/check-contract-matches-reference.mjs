@@ -140,12 +140,30 @@ function reachesHost(file, list, checker) {
   const guarded = block === registrar.body ? after[0] : block.parent;
   if (!guarded || !ts.isTryStatement(guarded) || guarded.parent !== registrar.body ||
       (block !== registrar.body && guarded.tryBlock !== block)) return false;
+  // Both supported forms may return conditionally for consent or lifecycle
+  // reasons. A direct exit before dispatch makes the entire list unreachable.
+  const exitsBefore = (body, end) => body.statements.slice(0, body.statements.indexOf(end))
+    .some(node => ts.isReturnStatement(node) || ts.isThrowStatement(node));
+  if (exitsBefore(registrar.body, guarded) ||
+      (block !== registrar.body && exitsBefore(block, statement))) return false;
   const branch = block === registrar.body ? guarded.tryBlock.statements[0] : after[0];
   if (!branch || !ts.isIfStatement(branch) || !ts.isBlock(branch.thenStatement)) return false;
   const bulk = branch.elseStatement;
   if (!bulk || !ts.isIfStatement(bulk) || !ts.isBlock(bulk.thenStatement) || bulk.elseStatement) return false;
   const host = branch.expression;
   if (!ts.isPropertyAccessExpression(host) || !ts.isIdentifier(host.expression)) return false;
+  // The same identifier on both paths is insufficient if it points at a
+  // substitute object or a local function shadows the host detector.
+  const bindings = symbol(host.expression)?.declarations;
+  if (bindings?.length !== 1 || !ts.isVariableDeclaration(bindings[0]) ||
+      !(bindings[0].parent.flags & ts.NodeFlags.Const) ||
+      bindings[0].parent.parent.parent !== registrar.body) return false;
+  const init = bindings[0].initializer;
+  if (!init || !ts.isCallExpression(init) || init.arguments.length ||
+      !ts.isIdentifier(init.expression) || init.expression.text !== "detectModelContext") return false;
+  const detector = symbol(init.expression)?.declarations;
+  if (detector?.length !== 1 || !ts.isFunctionDeclaration(detector[0]) ||
+      !detector[0].body || detector[0].parent !== file) return false;
   const onHost = (node, method) => ts.isPropertyAccessExpression(node) &&
     node.name.text === method && uses(node.expression, host.expression);
   if (!onHost(host, "registerTool") || !onHost(bulk.expression, "provideContext")) return false;

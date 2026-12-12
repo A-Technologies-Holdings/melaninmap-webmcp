@@ -129,6 +129,10 @@ for (const declaration of ['async function', 'function*']) {
 }
 
 for (const [name, original, changed] of [
+  ['return before list', 'const tools = [', 'return; const tools = ['],
+  ['throw before list', 'const tools = [', 'throw new Error(); const tools = ['],
+  ['substitute host', 'const modelContext = detectModelContext();', 'const modelContext = { registerTool() {}, provideContext() {} };'],
+  ['shadowed detector', 'const modelContext = detectModelContext();', 'const detectModelContext = () => ({}); const modelContext = detectModelContext();'],
   ['empty bulk list', 'provideContext({ tools })', 'provideContext({ tools: [] })'],
   ['bulk spread overwrite', 'provideContext({ tools })', 'provideContext({ tools, ...{ tools: [] } })'],
   ['unreachable loop', 'for (const tool of tools)', 'if (false) for (const tool of tools)'],
