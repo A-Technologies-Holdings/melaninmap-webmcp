@@ -32,9 +32,16 @@ test('unknown CI mode fails instead of reporting green', () => {
   assert.equal(result.status, 2);
 });
 
-test('browser regression installs Playwright Chromium, then runs the browser suite', () => {
+test('focused browser mode covers both Chromium projects', () => {
+  assert.deepEqual(commands('browser-focused').split('\n').filter(Boolean), [
+    'ci --ignore-scripts', 'npx playwright install --with-deps chromium',
+    'run test:browser -- --project=chromium --project=chromium-webmcp',
+  ]);
+});
+
+test('browser regression installs all three engines, then runs the browser suite', () => {
   const lines = commands('browser').split('\n');
-  assert.deepEqual(lines.filter(Boolean), ['ci --ignore-scripts', 'npx playwright install --with-deps chromium', 'run test:browser']);
+  assert.deepEqual(lines.filter(Boolean), ['ci --ignore-scripts', 'npx playwright install --with-deps chromium firefox webkit', 'run test:browser']);
 });
 
 test('spec drift runs check:spec, and an install failure reports as network (75)', () => {

@@ -23,6 +23,7 @@
   --mm-consent-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   box-sizing: border-box;
+  overflow-wrap: anywhere;
   width: min(28rem, calc(100vw - 2rem));
   margin: auto;
   padding: 1.5rem;
@@ -162,7 +163,7 @@
 
 @media (max-width: 30rem) {
   .mm-consent__actions {
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
 
   .mm-consent__button {

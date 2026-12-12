@@ -21,7 +21,7 @@ import {
   type ConsentResult,
   type ConsentSurface,
 } from "./consent.js";
-import { canonicalArgs, digestCanonical } from "./digest.js";
+import { deepFreeze, canonicalArgs, digestCanonical } from "./digest.js";
 import type { ModelContextTool, ModelContextToolResult, ToolExecutionOptions } from "./types.js";
 
 /**
@@ -160,6 +160,7 @@ async function awaitConsent(
       controller.abort();
     };
     const cancel = () => finish({ decision: "closed" });
+    const deadline = now() + timeoutMs;
     const timer = setTimeout(() => finish({ decision: "timeout" }), timeoutMs);
     try { signal?.addEventListener("abort", cancel, { once: true }); }
     catch { finish({ decision: "closed" }); return; }
@@ -167,7 +168,10 @@ async function awaitConsent(
     try {
       Promise.resolve(surface({ ...request, timeoutMs }, { signal: controller.signal }))
         .then(value => {
-          try { finish(normalizeConsentResult(value)); }
+          try {
+            const answer = normalizeConsentResult(value);
+            finish(now() >= deadline ? { decision: "timeout" } : answer);
+          }
           catch { finish({ decision: "closed" }); }
         }, () => finish({ decision: "closed" }));
     } catch { finish({ decision: "closed" }); }
@@ -373,15 +377,6 @@ const UNVERIFIABLE: ToolFailure = {
     "Do not retry automatically.",
 };
 
-/** Recursively freeze a fresh JSON value, so nobody downstream can change what was bound. */
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object") {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 /** Distinguishes "the host cancelled" from "no proof" in the exchange's answer. */
 const EXCHANGE_CANCELLED = Symbol("exchange cancelled");
 
@@ -417,6 +412,7 @@ function exchangeProof<Args>(
       if (typeof value !== "string") controller.abort();
     };
     const cancel = () => finish(EXCHANGE_CANCELLED);
+    const deadline = now() + CONSENT_EXCHANGE_TIMEOUT_MS;
     const timer = setTimeout(() => finish(null), CONSENT_EXCHANGE_TIMEOUT_MS);
     try { signal?.addEventListener("abort", cancel, { once: true }); }
     catch { finish(null); return; }
@@ -425,7 +421,7 @@ function exchangeProof<Args>(
       const request: ConsentExchangeRequest<Args> = { toolName, args, argsDigest: digest, signal: controller.signal };
       if (auditToken !== undefined) request.auditToken = auditToken;
       Promise.resolve(exchange(request)).then(
-        (proof) => finish(typeof proof === "string" && proof.length > 0 ? proof : null),
+        (proof) => finish(now() < deadline && typeof proof === "string" && proof.length > 0 ? proof : null),
         () => finish(null),
       );
     } catch {

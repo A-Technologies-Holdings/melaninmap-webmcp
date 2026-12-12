@@ -17,7 +17,7 @@ limits, and an authorization policy before any action runs.
 npm ci --ignore-scripts
 npm run check          # the gate: typecheck + contract + openapi + compat + build + tests + pack + artifact
 npm test               # behavioral suite only (builds first)
-npm run test:browser   # Playwright suite; run `npx playwright install chromium` once
+npm run test:browser   # Playwright suite; run `npx playwright install chromium firefox webkit` once
 ```
 
 Node `>=22` is required. The package is ESM-only and ships **zero runtime

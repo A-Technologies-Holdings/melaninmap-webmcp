@@ -50,11 +50,19 @@ steps:
       - github_check:
           name: "Buildkite / WebMCP nightly regression"
 
-  # SLA-1606: the real-browser suite and the WebMCP spec-drift check run in
-  # the regression lanes above only: the nightly schedule on main and release
-  # PRs (ci:full / ci:release / release/*), the union of the nightly-regression
-  # and release-regression conditions. Never in the focused ready-PR gate;
-  # neither check name is required.
+  - label: ":chromium: Changed browser paths"
+    key: browser-focused
+    if: "build.pull_request.id != null && !build.pull_request.draft && !(build.pull_request.labels includes 'ci:full') && !(build.pull_request.labels includes 'ci:release') && build.branch !~ /^release\\//"
+    if_changed: "{src/**,browser-tests/**,examples/**,playwright.config.mjs,package*.json,scripts/buildkite-check.sh,.buildkite/pipeline.yml}"
+    command: "bash scripts/buildkite-check.sh browser-focused"
+    timeout_in_minutes: 20
+    artifact_paths: "test-results/browser/**/*"
+    agents:
+      queue: "linux-small"
+    concurrency: 1
+    concurrency_group: "melanin-map/pr-validation-free"
+
+  # Full browser matrix and spec drift remain in nightly and release lanes.
   - label: ":chromium: Browser consent suite"
     key: browser-regression
     if: "(build.source == 'schedule' && build.branch == 'main') || (build.pull_request.id != null && (build.pull_request.labels includes 'ci:full' || build.pull_request.labels includes 'ci:release' || build.branch =~ /^release\\//))"

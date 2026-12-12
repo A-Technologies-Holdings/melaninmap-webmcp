@@ -37,11 +37,12 @@ import {
   createInMemoryNonceLedger,
   createRateLimiter,
   signConsentProof,
+  snapshotConsentArgs,
   verifyConsentProof,
   type ConsentProofSecret,
   type IdempotencyStore,
   type NonceLedger,
-  type RateLimiter,
+  type RateLimitResult,
 } from "../src/server.js";
 
 export type GatewayRequest = {
@@ -188,6 +189,21 @@ type AuthenticatedActionOutcome =
   | { ok: true; replayed: boolean; value: unknown }
   | { ok: false; reason: string };
 
+export type GatewayLimiter = {
+  check(key: string): RateLimitResult | Promise<RateLimitResult>;
+};
+
+async function allowed(limiter: GatewayLimiter, key: string): Promise<boolean> {
+  if (!nonEmptyString(key)) return false;
+  try { return (await limiter.check(key)).allowed === true; }
+  catch { return false; }
+}
+
+function observe(callback: () => unknown): void {
+  try { void Promise.resolve(callback()).catch(() => undefined); }
+  catch { /* Logging cannot affect the answer. */ }
+}
+
 export function createConsentGateway(options: {
   secret: ConsentProofSecret;
   audience: string;
@@ -197,6 +213,9 @@ export function createConsentGateway(options: {
   idempotency?: IdempotencyStore;
   /** Share with the ledger; retain entries through the proof acceptance window. */
   authenticatedRetries?: IdempotencyStore;
+  /** Shared atomic implementations replace the corresponding local limits. */
+  issueLimiter?: GatewayLimiter;
+  actionLimiter?: GatewayLimiter;
   /** Proof-issuance ceiling per remote key. */
   issueLimit?: { limit: number; windowMs: number };
   /** Independent consequential-action ceiling per remote key. */
@@ -214,14 +233,14 @@ export function createConsentGateway(options: {
   const idempotency = options.idempotency ?? createInMemoryIdempotencyStore();
   const authenticatedRetries =
     options.authenticatedRetries ?? createInMemoryIdempotencyStore();
-  const limiter: RateLimiter = createRateLimiter(
+  const limiter = options.issueLimiter ?? createRateLimiter(
     options.issueLimit ?? { limit: 30, windowMs: 60_000 },
   );
-  const actionLimiter: RateLimiter = createRateLimiter(
+  const actionLimiter = options.actionLimiter ?? createRateLimiter(
     options.actionLimit ?? { limit: 60, windowMs: 60_000 },
   );
   const refuse = (reason: string, request: GatewayRequest): GatewayResponse => {
-    try { options.onRefusal?.(reason, request); } catch { /* Logging must not change the answer. */ }
+    observe(() => options.onRefusal?.(reason, request));
     return refused;
   };
   const authorize = async (request: GatewayRequest): Promise<
@@ -242,24 +261,34 @@ export function createConsentGateway(options: {
         return { ok: false, reason: "not_authorized" };
       }
       const operation = decision.operation;
+      if (operation === null || typeof operation !== "object") {
+        return { ok: false, reason: "invalid_authorization" };
+      }
+      const toolName = operation.toolName;
       if (
-        operation === null || typeof operation !== "object" ||
-        typeof operation.toolName !== "string" || operation.toolName.length === 0 ||
+        !nonEmptyString(toolName) ||
         !Object.prototype.hasOwnProperty.call(operation, "args")
       ) return { ok: false, reason: "invalid_authorization" };
       return {
         ok: true,
         subject,
-        operation: { toolName: operation.toolName, args: operation.args },
+        operation: { toolName, args: snapshotConsentArgs(operation.args) },
       };
     } catch {
       return { ok: false, reason: "authorization_failed" };
     }
   };
 
+  // Catch outside both stores. They must observe and retain any rejection
+  // before we collapse it to a generic client response.
+  async function guarded(request: GatewayRequest, run: () => Promise<GatewayResponse>) {
+    try { return await run(); }
+    catch { return refuse("gateway_error_or_unknown_outcome", request); }
+  }
+
   return {
-    async issueConsentProof(request) {
-      if (!limiter.check(request.remoteKey).allowed) return refuse("rate_limited", request);
+    issueConsentProof: request => guarded(request, async () => {
+      if (!await allowed(limiter, request.remoteKey)) return refuse("rate_limited", request);
       const authorization = await authorize(request);
       if (!authorization.ok) return refuse(authorization.reason, request);
       try {
@@ -275,20 +304,18 @@ export function createConsentGateway(options: {
       } catch {
         return refuse("cannot_issue", request);
       }
-    },
+    }),
 
-    async performConsequentialAction(request, action) {
-      if (!actionLimiter.check(request.remoteKey).allowed) {
+    performConsequentialAction: (request, action) => guarded(request, async () => {
+      if (!await allowed(actionLimiter, request.remoteKey)) {
         return refuse("action_rate_limited", request);
       }
       const authorization = await authorize(request);
       if (!authorization.ok) return refuse(authorization.reason, request);
-      if (typeof request.idempotencyKey !== "string" || request.idempotencyKey.length === 0) {
+      const { proof, idempotencyKey } = request;
+      if (!nonEmptyString(idempotencyKey)) {
         return refuse("missing_idempotency_key", request);
       }
-      // Snapshot every request field used by verification and execution so a
-      // host object with getters cannot change the operation between checks.
-      const { proof, idempotencyKey } = request;
       const toolName = authorization.operation.toolName;
       const args = authorization.operation.args;
       const subject = authorization.subject;
@@ -342,18 +369,16 @@ export function createConsentGateway(options: {
             operationKey,
             verification.claims.argsDigest,
             async () => {
-              const value = await action(authorization.operation.args, {
+              const value = await action(args, {
                 idempotencyKey: operationKey,
               });
-              try {
-                options.log?.({
-                  type: "webmcp.consent.action",
-                  toolName: verification.claims.toolName,
-                  argsDigest: verification.claims.argsDigest,
-                  nonce: verification.claims.nonce,
-                  at: new Date().toISOString(),
-                });
-              } catch { /* The action already ran; logging must not fail it. */ }
+              observe(() => options.log?.({
+                type: "webmcp.consent.action",
+                toolName: verification.claims.toolName,
+                argsDigest: verification.claims.argsDigest,
+                nonce: verification.claims.nonce,
+                at: new Date().toISOString(),
+              }));
               return value;
             },
           );
@@ -380,7 +405,7 @@ export function createConsentGateway(options: {
         // A refused outcome must not occupy retained-result capacity: one
         // spent proof resubmitted under many idempotency keys would
         // otherwise fill the shared store and deny unrelated callers.
-        authenticatedRetries.release?.(retryIdentity);
+        await authenticatedRetries.release?.(retryIdentity);
         return refuse(retry.value.reason, request);
       }
       return {
@@ -391,6 +416,6 @@ export function createConsentGateway(options: {
           value: retry.value.value ?? null,
         },
       };
-    },
+    }),
   };
 }

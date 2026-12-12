@@ -61,10 +61,11 @@ function markRegistered(state: HostState, scope: string, names: string[]): void 
  * remount may own the same names, and deleting them would let a third mount
  * register the same tool twice.
  */
-type Reservation = { scope: string; names: string[]; released: boolean };
+type Reservation = { scope: string; names: string[]; released: boolean; detach?: () => void };
 function releaseReservation(reservation: Reservation, state: HostState): void {
   if (reservation.released) return;
   reservation.released = true;
+  try { reservation.detach?.(); } catch { /* Still release the reservation. */ }
   state.scopes.delete(reservation.scope);
   reservation.names.forEach(name => state.names.delete(name));
   if (state.bulkOwner === reservation.scope) delete state.bulkOwner;
@@ -73,7 +74,10 @@ function releaseOnAbort(signal: AbortSignal | undefined, state: HostState, scope
   const reservation: Reservation = { scope, names: [...names], released: false };
   const release = () => releaseReservation(reservation, state);
   if (signal?.aborted) release();
-  else signal?.addEventListener("abort", release, { once: true });
+  else if (signal) {
+    signal.addEventListener("abort", release, { once: true });
+    reservation.detach = () => signal.removeEventListener("abort", release);
+  }
   return reservation;
 }
 
@@ -100,9 +104,7 @@ function releaseOnRejection(
     refused.forEach(name => state.names.delete(name));
     reservation.names = reservation.names.filter(name => !refused.has(name));
     if (landedSynchronously === 0 && reservation.names.length === 0) {
-      reservation.released = true;
-      state.scopes.delete(reservation.scope);
-      if (state.bulkOwner === reservation.scope) delete state.bulkOwner;
+      releaseReservation(reservation, state);
       // Nothing landed, so nothing can ever fire the watched events — drop
       // the listeners or every retry stacks another pair.
       onFullyReleased?.();
@@ -230,19 +232,20 @@ function watchToolEvents(
       listener({ type, toolName: typeof toolName === "string" ? toolName : "" });
     } catch { /* An observer that fails has observed nothing. */ }
   };
+  const signal = options?.signal;
+  const stop = () => {
+    try { signal?.removeEventListener("abort", stop); } catch { /* best effort */ }
+    for (const type of ["toolactivated", "toolcancel"]) {
+      try { remove.call(target, type, handler); } catch { /* best effort */ }
+    }
+  };
   try {
     add.call(target, "toolactivated", handler);
     add.call(target, "toolcancel", handler);
   } catch {
+    stop();
     return () => undefined;
   }
-  const stop = () => {
-    try {
-      remove.call(target, "toolactivated", handler);
-      remove.call(target, "toolcancel", handler);
-    } catch { /* A host that cannot remove is a host that never had them. */ }
-  };
-  const signal = options?.signal;
   if (signal !== undefined) {
     if (signal.aborted) {
       stop();
@@ -496,9 +499,11 @@ export function registerAgentTools(
         return { registered: false, reason: "bulk_conflict" };
       }
       stopWatching = watchToolEvents(host.identity, options);
-      const result = host.provideContext({ tools: [...tools] });
       markRegistered(state, scope, names);
       state.bulkOwner = scope;
+      let result;
+      try { result = host.provideContext({ tools: [...tools] }); }
+      catch { return { registered: false, reason: "registration_failed" }; }
       if (result && typeof (result as PromiseLike<unknown>).then === "function") {
         asyncRegistrationPending = true;
         // One call carries the whole set, so a rejection releases all of it.
@@ -615,21 +620,38 @@ export async function registerAgentToolsAsync(
   // Bulk replaces the entire set; reserve the host while that promise is pending.
   if (!host.registerTool) state.bulkOwner = scope;
   let count = 0;
+  // A throw during invocation may follow installation. Only a returned
+  // promise rejecting establishes that the attempted tool did not land.
+  let invoking = false;
   try {
     if (host.registerTool) {
       for (const tool of tools) {
         if (options?.signal?.aborted) break;
-        await host.registerTool(tool, hostOptions);
+        invoking = true;
+        const result = host.registerTool(tool, hostOptions);
+        invoking = false;
+        await result;
         count += 1;
       }
       if (options?.signal?.aborted) return { registered: false, reason: "aborted" };
       return { registered: true, toolCount: count, style: "incremental" };
     }
-    await host.provideContext!({ tools: [...tools] });
+    invoking = true;
+    const bulk = host.provideContext!({ tools: [...tools] });
+    invoking = false;
+    await bulk;
     return { registered: true, toolCount: tools.length, style: "bulk" };
   } catch {
     if (reservation.released && options?.signal?.aborted) {
       return { registered: false, reason: "aborted" };
+    }
+    if (invoking) {
+      const retained = host.registerTool ? count + 1 : names.length;
+      names.slice(retained).forEach(name => state.names.delete(name));
+      reservation.names = names.slice(0, retained);
+      return count === 0
+        ? { registered: false, reason: "registration_failed" }
+        : { registered: false, reason: "partial_registration", toolCount: count };
     }
     // Release names known not to have landed; retain scope and landed names on partial success.
     names.slice(count).forEach(name => state.names.delete(name));

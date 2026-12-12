@@ -55,8 +55,8 @@ and imports the packed artifact from an isolated temporary consumer (including
 the optional React boundary). `npm test` builds and runs the suite alone.
 
 Two further checks are manual and must not be inferred from the offline gate.
-`npm run test:browser` runs the consent surface in real Chromium
-with Playwright (run `npx playwright install chromium` once first): focus,
+`npm run test:browser` runs the consent surface in Chromium, Firefox and WebKit
+with Playwright (run `npx playwright install chromium firefox webkit` once first): focus,
 keyboard, untrusted clicks, queueing, expiry, cancellation, reduced motion,
 color schemes, and the gate behind Chromium's own WebMCP implementation.
 `npm run check:spec` fetches the WebMCP specification and fails with a readable
@@ -75,10 +75,18 @@ The package is **ESM-only**. There is no CommonJS build: a CommonJS consumer
 loads it with a dynamic `import()`. The runtime targets browsers; Node 22 or
 newer is needed only for the build and the check suite.
 
-Or skip the dependency entirely: it is about 980 lines of code (1,740 with the
-comments that explain why), plus about 30 for the optional React hook and 240
-for the optional server helpers, with nothing to configure, so copying `src/`
-into your project is a perfectly good answer.
+## Run the local ticket demo
+
+From a source checkout with Node 22 or newer, run `npm ci --ignore-scripts`
+and `npm run demo`. Open the printed loopback URL. Decline a request and
+check that neither endpoint is called. Confirm a new request to exchange a
+proof and see a simulated hold number. Stop the process with Ctrl+C.
+
+The [server](./examples/localGateway.mjs) uses a synthetic session, one
+hour of recommendation validity and in-memory holds. The [page](./examples/localGatewayClient.mjs)
+uses the same gated tool from its button and from a supported WebMCP host.
+No real reservations are made. Restarting clears all state. The demo lives
+in the source repository and requires no browser extension.
 
 ## Use
 
@@ -457,55 +465,58 @@ const hold = defineConsequentialTool({
     if (!res.ok) throw new Error(`consent ${res.status}`);
     return (await res.json()).proof;
   },
-  // Send args exactly as received: the server digests what it gets.
-  execute: (args, consent, { signal }) =>
-    fetch("/api/hold", {
+  // Allocate one key per confirmed operation. Never auto-retry a failed write.
+  execute: async (args, consent, { signal }) => {
+    const body = { toolName: "hold_tickets", args, proof: consent.proof,
+      idempotencyKey: crypto.randomUUID() };
+    const res = await fetch("/api/hold", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ args, proof: consent.proof }),
+      body: JSON.stringify(body),
       signal,
-    }).then((res) => res.json()),
+    });
+    if (!res.ok) throw new Error("hold not acknowledged");
+    return res.json();
+  },
+  mapError: () => ({ ok: false, code: "outcome_unknown",
+    message: "Check the hold status before trying again. Do not retry automatically." }),
 });
 ```
 
-On the server, import from `@melaninmap/webmcp-consent/server`. It is WebCrypto
-only — no `node:` imports — so it runs in Node 22+, Workers and other edge
-runtimes. Use a dedicated secret (32 random bytes or more) and keep it on the
-server.
+Copy [the gateway](./examples/serverGateway.ts) and change its relative
+server import to `@melaninmap/webmcp-consent/server`. Use a dedicated secret
+of at least 32 random bytes. Construct one gateway per service instance.
 
 ```ts
-import { signConsentProof, verifyConsentProof } from "@melaninmap/webmcp-consent/server";
-
-const AUDIENCE = "https://example.com/api/hold"; // per endpoint, per environment
-
-// POST /api/consent — decide whether THIS operation may happen, then mint.
-if (body.toolName !== "hold_tickets") return new Response(null, { status: 403 });
-if (!(body.args?.quantity >= 1 && body.args.quantity <= 8)) return new Response(null, { status: 403 });
-// ...your session check and rate limits here...
-const proof = await signConsentProof({
+const gateway = createConsentGateway({
   secret: env.CONSENT_SECRET,
-  toolName: body.toolName,
-  args: body.args,          // digested here, never taken from the client
-  audience: AUDIENCE,
-  subject: session.id,      // optional: only this session may spend it
-  ttlMs: 30_000,
+  audience: "https://example.com/api/hold",
+  authorize: createHoldTicketsAuthorizationPolicy({
+    loadRecommendation: id => db.findRecommendation(id),
+  }),
+  ledger, authenticatedRetries, idempotency, issueLimiter, actionLimiter,
 });
 
-// POST /api/hold — verify against the args you are about to act on.
-const result = await verifyConsentProof({
-  secret: [env.CONSENT_SECRET, env.CONSENT_SECRET_PREVIOUS], // rotation: up to 4
-  proof: body.proof,
-  toolName: "hold_tickets",
-  args: body.args,
-  audience: AUDIENCE,
-  subject: session.id,
-  // Single use is your storage: an atomic insert-if-absent, false if present.
-  // Keep the record at least until expiresAt.
-  consume: (nonce, expiresAt) => db.insertNonceIfAbsent(nonce, expiresAt),
-});
-if (!result.ok) return new Response(null, { status: 403 }); // log result.reason, do not echo it
-// result.claims says what was authorized; now act on body.args.
+// After authenticating the session, enforcing origin/CSRF checks and
+// parsing a size-limited JSON body, use only the expected request fields.
+const request = {
+  toolName: body.toolName, args: body.args, proof: body.proof,
+  idempotencyKey: body.idempotencyKey,
+  authenticatedSubject: session.id, remoteKey: trustedClientAddress,
+};
+// POST /api/consent
+const issued = await gateway.issueConsentProof(request);
+// POST /api/hold (separate handler)
+const held = await gateway.performConsequentialAction(request, (args, context) =>
+  db.holdOnce(context.idempotencyKey, args));
 ```
+
+Send the returned status and JSON body unchanged. The policy checks the
+exact argument fields, integer quantity, event, subject, expiry and server
+recommendation on both routes. The gateway freezes a detached copy of the
+normalized arguments. Enforce the scoped key atomically with the write.
+For shared storage, reconciliation and retry semantics, see the
+[production checklist](./docs/production-readiness.md).
 
 The proof is `v1.<payload>.<mac>`: HMAC-SHA-256 over a context string and a
 base64url JSON payload holding the audience, tool name, argument digest,

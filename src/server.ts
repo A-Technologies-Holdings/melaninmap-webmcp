@@ -54,9 +54,14 @@
  * a browser only so tests and edge runtimes can share it.
  */
 
-import { argsDigest } from "./digest.js";
+import { argsDigest, canonicalArgs, deepFreeze } from "./digest.js";
 
 export { argsDigest };
+
+/** Detach and freeze the exact JSON value used for consent proof binding. */
+export function snapshotConsentArgs(args: unknown): unknown {
+  return deepFreeze(JSON.parse(canonicalArgs(args)));
+}
 
 /** Tolerated clock difference between the server that signs and the one that verifies. */
 export const CONSENT_PROOF_CLOCK_SKEW_MS = 5_000;
@@ -244,10 +249,15 @@ export function createInMemoryNonceLedger(options?: { maxEntries?: number }): No
     throw new RangeError("createInMemoryNonceLedger: maxEntries must be a positive integer");
   }
   const used = new Map<string, number>();
+  // A stale lower bound only causes an extra scan, never early deletion.
+  let nextExpiry = Infinity;
   const evictExpired = (now: number): number => {
+    if (now < nextExpiry) return 0;
+    nextExpiry = Infinity;
     let removed = 0;
     for (const [nonce, until] of used) {
       if (until <= now) { used.delete(nonce); removed += 1; }
+      else nextExpiry = Math.min(nextExpiry, until);
     }
     return removed;
   };
@@ -258,6 +268,7 @@ export function createInMemoryNonceLedger(options?: { maxEntries?: number }): No
       if (used.has(nonce)) return false;
       if (used.size >= maxEntries) return false;
       used.set(nonce, expiresAt);
+      nextExpiry = Math.min(nextExpiry, expiresAt);
       return true;
     },
     prune: (now = Date.now()) => evictExpired(now),
@@ -348,7 +359,7 @@ export type IdempotencyStore = {
     run: () => Promise<Value>,
   ): Promise<IdempotentResult<Value>>;
   /**
-   * Drop a settled entry before its ttl. Optional: stores without it retain
+   * Drop a successfully completed entry before its ttl. Optional: stores without it retain
    * every completed result until expiry. Used to release outcomes that must
    * never occupy retained-result capacity (for example a refused retry).
    */
@@ -373,10 +384,15 @@ export function createInMemoryIdempotencyStore(options?: {
     promise: Promise<unknown>;
   };
   const entries = new Map<string, Entry>();
+  let nextExpiry = Infinity;
   const evictExpired = () => {
     const now = nowFn();
+    if (now < nextExpiry) return;
+    nextExpiry = Infinity;
     for (const [key, entry] of entries) {
-      if (entry.state === "succeeded" && entry.expiresAt <= now) entries.delete(key);
+      if (entry.state !== "succeeded") continue;
+      if (entry.expiresAt <= now) entries.delete(key);
+      else nextExpiry = Math.min(nextExpiry, entry.expiresAt);
     }
   };
   return {
@@ -399,6 +415,7 @@ export function createInMemoryIdempotencyStore(options?: {
         const value = await promise;
         entry.state = "succeeded";
         entry.expiresAt = nowFn() + ttlMs;
+        nextExpiry = Math.min(nextExpiry, entry.expiresAt);
         return { status: "executed", value: value as never };
       } catch (error) {
         // The callback may have committed before rejecting (for example, a
@@ -409,7 +426,7 @@ export function createInMemoryIdempotencyStore(options?: {
       }
     },
     release(key) {
-      entries.delete(key);
+      if (entries.get(key)?.state === "succeeded") entries.delete(key);
     },
   };
 }

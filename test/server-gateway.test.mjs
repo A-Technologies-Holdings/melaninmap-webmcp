@@ -313,17 +313,18 @@ test("the gateway retains ambiguous failures and supplies its scoped operation k
   let acts = 0;
   let downstreamKey;
   const request = { ...base, proof: issued.body.proof, idempotencyKey: "req-unknown" };
-  await assert.rejects(api.performConsequentialAction(request, async (_args, context) => {
+  const refusal = { status: 403, body: { ok: false, error: "refused" } };
+  assert.deepEqual(await api.performConsequentialAction(request, async (_args, context) => {
     acts += 1;
     downstreamKey = context.idempotencyKey;
     throw new Error("response lost after commit");
-  }), /response lost after commit/);
+  }), refusal);
 
   issued = await api.issueConsentProof(base);
-  await assert.rejects(api.performConsequentialAction(
+  assert.deepEqual(await api.performConsequentialAction(
     { ...request, proof: issued.body.proof },
     async () => { acts += 1; return { holdId: "duplicate" }; },
-  ), /response lost after commit/);
+  ), refusal);
   assert.equal(acts, 1);
   assert.equal(downstreamKey, JSON.stringify([audience, "alice", "req-unknown"]));
 });
@@ -536,4 +537,33 @@ test("the action route has an independent per-network-key limit", async () => {
   )).status, 403);
   assert.equal(runs, 1);
   assert.deepEqual(refusals, ["action_rate_limited"]);
+});
+
+test("concurrent gateways retain a lost acknowledgement across gateway recreation", async () => {
+  const shared = {
+    secret, audience, authorize: authorizeHoldTickets,
+    ledger: createInMemoryNonceLedger(),
+    idempotency: createInMemoryIdempotencyStore(),
+    authenticatedRetries: createInMemoryIdempotencyStore(),
+  };
+  const first = createConsentGateway(shared);
+  const second = createConsentGateway(shared);
+  const base = {
+    toolName: "hold_tickets", args: ticketArgs(), authenticatedSubject: "alice",
+    remoteKey: "network", idempotencyKey: "one-operation",
+  };
+  const proof = (await first.issueConsentProof(base)).body.proof;
+  const writes = [];
+  const write = async (_args, { idempotencyKey }) => {
+    writes.push(idempotencyKey);
+    throw Error("acknowledgement lost");
+  };
+  const refused = { status: 403, body: { ok: false, error: "refused" } };
+  const results = await Promise.all([first, second].map(gateway =>
+    gateway.performConsequentialAction({ ...base, proof }, write)));
+  assert.deepEqual(results, [refused, refused]);
+  const replacement = createConsentGateway(shared);
+  const fresh = (await replacement.issueConsentProof(base)).body.proof;
+  assert.deepEqual(await replacement.performConsequentialAction({ ...base, proof: fresh }, write), refused);
+  assert.equal(writes.length, 1);
 });
