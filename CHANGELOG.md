@@ -16,7 +16,9 @@ versioned path.
   freezes normalized arguments, supports shared rate limiters and returns
   a generic refusal on store or action errors. A refusal after an attempted
   write requires reconciliation before any further attempt.
-- Add a local ticket demo, focused browser CI and Firefox and WebKit coverage.
+- Replace hosted PR jobs with local DCO, package and browser checks on
+  the host and in Docker. Keep manual provenance publishing separate.
+- Add a local ticket demo and Firefox and WebKit coverage.
   Refresh the WebMCP draft snapshot without changing published schemas.
 
 ## [1.2.1] - 2026-11-21

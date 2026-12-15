@@ -67,9 +67,13 @@ jobs:
             exit 1
           fi
       - name: Full check gate
-        run: bash scripts/buildkite-check.sh regression
+        run: |
+          npm ci --ignore-scripts
+          npm run check
       - name: Browser suite on the exact release commit
-        run: bash scripts/buildkite-check.sh browser
+        run: |
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          npm run test:browser
       - name: Publish with provenance
         run: npm publish --provenance --access public
         env:

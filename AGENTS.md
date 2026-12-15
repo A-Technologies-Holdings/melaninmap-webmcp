@@ -14,6 +14,7 @@ limits, and an authorization policy before any action runs.
 ## Setup and verify
 
 ```bash
+npm run verify         # committed PR tree, DCO + host and Docker checks against origin/main
 npm ci --ignore-scripts
 npm run check          # the gate: typecheck + contract + openapi + compat + build + tests + pack + artifact
 npm test               # behavioral suite only (builds first)
