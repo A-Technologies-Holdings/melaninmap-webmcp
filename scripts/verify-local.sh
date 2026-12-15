@@ -4,14 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-all}
 case "$mode" in
-  all|host|linux) ;;
-  *) echo 'Usage: npm run verify -- [all|host|linux] [base-ref]' >&2; exit 2 ;;
+  all|host|linux|release) ;;
+  *) echo 'Usage: npm run verify -- [all|host|linux|release] [base-ref]' >&2; exit 2 ;;
 esac
 if [[ $# -gt 2 ]]; then echo 'Unexpected arguments' >&2; exit 2; fi
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) throw Error("Node 22+ required")'
 head=$(git rev-parse --verify HEAD)
 base=$(git merge-base "$head" "$(git rev-parse --verify --end-of-options "${2:-origin/main}^{commit}")")
-if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+status=$(git -c core.fsmonitor=false status --porcelain --untracked-files=normal)
+if [[ -n "$status" ]]; then
   echo 'Commit or set aside local edits before verifying the PR commit.' >&2
   exit 1
 fi
@@ -33,16 +34,16 @@ if [[ "$mode" != linux ]]; then
     export CI=true
     unset PLAYWRIGHT_CHANNEL
     if [[ "$(uname -s)" == Darwin ]]; then
-      # Use a temporary profile root for headless Firefox.
-      mkdir -p "$scratch/home/Library/Application Support/Firefox/Profiles"
-      export CFFIXED_USER_HOME="$scratch/home"
+      # macOS protects Downloads under a profile root from shell cleanup.
+      # Keep the browser home in the per-user cache, outside the archive.
+      export CFFIXED_USER_HOME="$HOME/Library/Caches/WebMCP-Consent/browser-home"
+      mkdir -p "$CFFIXED_USER_HOME/Library/Application Support/Firefox/Profiles"
     fi
     node --version
     npm ci --ignore-scripts
     npm run check
     npx --no-install playwright install chromium firefox webkit
     npm run test:browser -- --workers=4
-    npm run check:spec
   )
 fi
 if [[ "$mode" != host ]]; then
@@ -56,6 +57,10 @@ if [[ "$mode" != host ]]; then
     npx --no-install playwright install --with-deps chromium
     npm run test:browser -- --project=chromium --project=chromium-webmcp
   ' < "$scratch/source.tar"
+fi
+# Draft monitoring is a separate release check from browser compatibility.
+if [[ "$mode" == release ]]; then
+  (cd "$scratch/host" && npm run check:spec)
 fi
 if [[ "$(git rev-parse HEAD)" != "$head" ]]; then
   echo 'HEAD changed during verification. Recheck the current commit.' >&2
