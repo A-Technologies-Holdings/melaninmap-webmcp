@@ -1,10 +1,10 @@
 // Real-browser consent suite. Run with `npm run test:browser`, which builds
-// dist/ and .test-build/ first. Not part of `npm run check`: it needs a
+// dist/ and .test-build/ first. Not part of `npm run check`: it needs
 // browser binaries (`npx playwright install chromium firefox webkit`).
-// Focused PR checks select both Chromium projects.
+// Local Linux checks select both Chromium projects.
 import { defineConfig, devices } from "@playwright/test";
 
-const ci = Boolean(process.env.CI || process.env.BUILDKITE);
+const ci = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: "browser-tests",

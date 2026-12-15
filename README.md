@@ -75,6 +75,14 @@ The package is **ESM-only**. There is no CommonJS build: a CommonJS consumer
 loads it with a dynamic `import()`. The runtime targets browsers; Node 22 or
 newer is needed only for the build and the check suite.
 
+## Verify a pull request
+
+From a clean Git checkout, fetch the current base with `git fetch origin main`
+and run `npm run verify` with Node 22+ and Docker. The command checks DCO,
+runs the package gate on the host and Linux, exercises Playwright and checks
+the live draft. See [Contributing](./CONTRIBUTING.md) for prerequisites,
+individual runs and the evidence to record.
+
 ## Run the local ticket demo
 
 From a source checkout with Node 22 or newer, run `npm ci --ignore-scripts`

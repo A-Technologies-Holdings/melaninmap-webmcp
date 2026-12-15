@@ -56,6 +56,7 @@
     "test:browser": "npm run build && npm run build:test && playwright test",
     "demo": "npm run build && npm run build:test && node examples/localGateway.mjs",
     "bench:stores": "npm run build && node scripts/benchmark-stores.mjs",
+    "verify": "bash scripts/verify-local.sh",
     "check:spec": "node scripts/check-spec-drift.mjs"
   },
   "devDependencies": {

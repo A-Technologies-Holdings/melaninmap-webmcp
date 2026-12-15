@@ -36,14 +36,38 @@ must never gain a trusted-caller or consent-bypass option.
 Do not disclose a vulnerability in a public issue. Follow
 [SECURITY.md](./SECURITY.md).
 
-## Public CI and DCO
+## Local verification and DCO
 
-Buildkite runs the focused package gate and verifies `Signed-off-by`
-trailers on ready PRs. Full package regression runs nightly and on release PRs
-(`release/*`, `ci:release` or `ci:full`); GitHub Actions is disabled. Hosted run
-results are the evidence that these checks executed. The required checks are `Buildkite / WebMCP package`, `Buildkite / WebMCP DCO`
-and `semgrep-cloud-platform/scan`.
-The DCO gate checks the trailer; it does not verify the signer's identity.
+Before merging a reviewed PR, run these commands on the clean PR branch
+with Node 22+, npm, Bash, Git, tar and a running Docker engine.
+
+```bash
+git fetch origin main
+npm run verify
+```
+
+The command prints the head and merge base, checks every commit for a
+`Signed-off-by` trailer, and tests a Git archive of that head. DCO checks
+the trailer only. Review the signer's identity separately. The host installs
+locked dependencies in a temporary directory and runs the full package gate,
+Chromium, native Chromium WebMCP, Firefox, WebKit and live spec comparison.
+The disposable Debian container runs the full package gate and both
+Chromium projects. It receives the archive on stdin with no host mounts.
+The verification commands require network access. On Linux hosts install
+Playwright system dependencies first. Only run reviewed code on the host.
+
+For diagnostics use `npm run verify -- host` or `npm run verify -- linux`.
+Pass a different base as the second argument, for example
+`npm run verify -- all <pre-merge-sha>` on merged main. An empty commit
+range fails. Use `npm run check` for ordinary uncommitted development.
+A failed live spec fetch leaves that check outstanding. Run
+`npm run check:spec` again when connectivity returns.
+
+Record the tested commit, base, platforms, test counts and skipped checks
+in the PR. Recheck any changed head. Confirm the Semgrep scan passed and
+resolve review findings before merging. Local results are maintainer
+evidence and do not create hosted check statuses. The repository schedules
+no automatic builds. Publishing remains a separate manual decision.
 
 A second code owner must be a maintainer with repository write access who has
-accepted that responsibility. Do not add a placeholder account. DCO validation stays in Buildkite; GitHub Actions is not a fallback.
+accepted that responsibility. Do not add a placeholder account.

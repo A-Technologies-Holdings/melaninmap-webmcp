@@ -2,7 +2,9 @@
 
 The package is configured for publication to npm under the `@melaninmap` scope with
 `publishConfig.access: "public"`. Releases are cut by hand from a clean,
-green `main`. CI checks do not publish packages; releases remain manual.
+verified `main`. Run `npm run verify -- all <pre-merge-sha>` from the
+reviewed release commit, record both local runs and confirm Semgrep for
+the PR. Verification never publishes a package.
 
 ## Preconditions
 
@@ -50,8 +52,7 @@ green `main`. CI checks do not publish packages; releases remain manual.
 
 `npm publish --provenance` attests the tarball against the CI that built it,
 but provenance only works from a supported OIDC provider (GitHub Actions or
-GitLab CI). Buildkite validation does not supply npm OIDC provenance — do not
-claim provenance from Buildkite success. The reviewed automation is
+GitLab CI). Local validation does not supply npm OIDC provenance. The reviewed automation is
 `.github/workflows/publish.yml`: manual dispatch only, behind the `release`
 environment, re-running the full gate and the browser suite on the exact
 release commit before `npm publish --provenance`. It needs either an npm
@@ -61,8 +62,6 @@ the `release` environment. Dispatch it from `main` and enter the full
 unprotected `main`, any other ref, or any other SHA and checks out that
 immutable commit. Until a publisher or token exists, publish by hand exactly
 as above and claim no provenance.
-`.github/workflows/check.yml` mirrors the Buildkite lanes publicly; Buildkite
-remains the required gate.
 
 ## After publishing
 
