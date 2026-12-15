@@ -2,9 +2,9 @@
 
 The package is configured for publication to npm under the `@melaninmap` scope with
 `publishConfig.access: "public"`. Releases are cut by hand from a clean,
-verified `main`. Run `npm run verify -- all <pre-merge-sha>` from the
+verified `main`. Run `npm run verify -- release <pre-merge-sha>` from the
 reviewed release commit, record both local runs and confirm Semgrep for
-the PR. Verification never publishes a package.
+the PR. Resolve live draft drift before release. Verification never publishes a package.
 
 ## Preconditions
 

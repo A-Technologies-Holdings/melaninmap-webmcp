@@ -74,6 +74,8 @@ jobs:
         run: |
           npx --no-install playwright install --with-deps chromium firefox webkit
           npm run test:browser
+      - name: Check the live WebMCP draft
+        run: npm run check:spec
       - name: Publish with provenance
         run: npm publish --provenance --access public
         env:

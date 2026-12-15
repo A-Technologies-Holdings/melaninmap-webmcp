@@ -50,7 +50,7 @@ The command prints the head and merge base, checks every commit for a
 `Signed-off-by` trailer, and tests a Git archive of that head. DCO checks
 the trailer only. Review the signer's identity separately. The host installs
 locked dependencies in a temporary directory and runs the full package gate,
-Chromium, native Chromium WebMCP, Firefox, WebKit and live spec comparison.
+Chromium, native Chromium WebMCP, Firefox and WebKit.
 The disposable Debian container runs the full package gate and both
 Chromium projects. It receives the archive on stdin with no host mounts.
 The verification commands require network access. On Linux hosts install
@@ -60,8 +60,10 @@ For diagnostics use `npm run verify -- host` or `npm run verify -- linux`.
 Pass a different base as the second argument, for example
 `npm run verify -- all <pre-merge-sha>` on merged main. An empty commit
 range fails. Use `npm run check` for ordinary uncommitted development.
-A failed live spec fetch leaves that check outstanding. Run
-`npm run check:spec` again when connectivity returns.
+Draft monitoring remains separate from PR checks. Run `npm run check:spec`
+to compare the live draft or `npm run verify -- release <pre-merge-sha>`
+to run both platforms plus that comparison. Resolve drift before release.
+A failed fetch leaves the comparison outstanding.
 
 Record the tested commit, base, platforms, test counts and skipped checks
 in the PR. Recheck any changed head. Confirm the Semgrep scan passed and

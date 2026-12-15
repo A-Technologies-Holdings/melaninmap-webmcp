@@ -1,6 +1,20 @@
 # WebMCP spec drift
 
-## December 2026 review
+## December 14, 2026 — open compatibility work
+
+[Upstream change 416](https://github.com/webmachinelearning/webmcp/pull/416)
+moves registration and lifecycle events to `window.toolManager`. The new
+`ToolManagerTool` nests descriptions, annotations and schemas under
+`naturalLanguageProperties`, including a required output schema there.
+
+The package still targets the earlier registration interface exercised by
+the pinned Chromium tests. A browser offering only the new registrar falls
+back to the ordinary page flow. Keep the December 8 snapshot until the new
+interface has a reviewed adapter and tests for both host generations,
+including cancellation, failure and consent result schemas. The live draft
+check reports drift and blocks release verification in the meantime.
+
+## December 8, 2026 baseline
 
 The [December 8 draft](https://github.com/webmachinelearning/webmcp/blob/818b5c0492a8a23a4ee8bc3d988416684a380f3f/index.bs)
 is the current mechanical baseline. Registration and the execution callback still

@@ -79,8 +79,8 @@ newer is needed only for the build and the check suite.
 
 From a clean Git checkout, fetch the current base with `git fetch origin main`
 and run `npm run verify` with Node 22+ and Docker. The command checks DCO,
-runs the package gate on the host and Linux, exercises Playwright and checks
-the live draft. See [Contributing](./CONTRIBUTING.md) for prerequisites,
+runs the package gate on the host and Linux, exercises Playwright and leaves
+live draft comparison to `npm run verify -- release`. See [Contributing](./CONTRIBUTING.md) for prerequisites,
 individual runs and the evidence to record.
 
 ## Run the local ticket demo

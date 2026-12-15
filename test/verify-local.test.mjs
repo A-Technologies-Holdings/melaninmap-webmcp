@@ -36,6 +36,7 @@ else
   test -f scripts/verify-local.sh
   test "$CI" = true
 fi
+if [[ "$FAIL_AT" == spec && "$*" == "run check:spec" ]]; then exit 1; fi
 if [[ "$FAIL_AT" == "${name}" ]]; then exit 17; fi
 `, { mode: 0o755 });
   }
@@ -48,7 +49,7 @@ test("default verification checks DCO and tests the archive on host and Linux", 
   const result = fixture(t)();
   assert.equal(result.status, 0, result.stderr);
   for (const text of ["DCO: checked 1 commits", "npm ci --ignore-scripts", "npm run check\n",
-    "playwright install chromium firefox webkit", "npm run test:browser", "npm run check:spec",
+    "playwright install chromium firefox webkit", "npm run test:browser",
     "docker run --rm", "--project=chromium-webmcp", "PASS all at"]) {
     assert.ok(result.stdout.includes(text), text);
   }
@@ -59,9 +60,17 @@ for (const mode of ["host", "linux"]) {
     const result = fixture(t)([mode]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.includes("docker run"), mode === "linux");
-    assert.equal(result.stdout.includes("npm run check:spec"), mode === "host");
+    assert.equal(result.stdout.includes("playwright install chromium firefox webkit"), mode === "host");
   });
 }
+
+test("release runs both platforms and propagates draft drift", t => {
+  const run = fixture(t);
+  const result = run(["release"], "spec");
+  assert.match(result.stdout, /docker run[^]*npm run check:spec/);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /PASS release/);
+});
 
 test("unsigned commits block execution", t => {
   const result = fixture(t, false)();
