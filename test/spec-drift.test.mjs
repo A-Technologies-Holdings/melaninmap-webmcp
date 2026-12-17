@@ -44,25 +44,28 @@ test("extracts the WebMCP surface from the spec's IDL blocks", () => {
     "callback ToolExecuteCallback",
     "dictionary ModelContextExecuteToolOptions",
     "dictionary ModelContextGetToolOptions",
-    "dictionary ModelContextRegisterToolOptions",
-    "dictionary ModelContextTool",
+    "dictionary NaturalLanguageProperties",
     "dictionary ToolActivatedEventInit",
     "dictionary ToolAnnotations",
     "dictionary ToolCancelEventInit",
     "dictionary ToolExecuteCallbackOptions",
+    "dictionary ToolManagerRegisterToolOptions",
+    "dictionary ToolManagerTool",
     "interface Document",
     "interface ModelContext",
     "interface Tool",
     "interface ToolActivatedEvent",
     "interface ToolCancelEvent",
+    "interface ToolManager",
+    "interface Window",
   ]);
   assert.equal(idl["interface Document"].declaration, "partial interface Document");
   assert.deepEqual(idl["interface Document"].members, [
     "[SecureContext, SameObject] readonly attribute ModelContext modelContext",
   ]);
   assert.equal(idl["interface ModelContext"].declaration, "[Exposed=Window, SecureContext] interface ModelContext : EventTarget");
-  assert.ok(idl["interface ModelContext"].members.includes(
-    "Promise<undefined> registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {})",
+  assert.ok(idl["interface ToolManager"].members.includes(
+    "Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {})",
   ));
   assert.equal(
     idl["callback ToolExecuteCallback"].declaration,
@@ -102,26 +105,26 @@ test("prose, comments, whitespace and ordering are not drift", () => {
 
 test("commented-out IDL and definitions are not normative", () => {
   const commented = fixture
-    .replace(/<xmp class="idl">\npartial interface Document[\s\S]*?<\/xmp>/, (block) => `<!--\n${block}\n-->`)
+    .replace(/<xmp class="idl">\npartial interface Window[\s\S]*?<\/xmp>/, (block) => `<!--\n${block}\n-->`)
     .replace("permission>tools</dfn>", "permission>tools</dfn><!-- <dfn permission>old</dfn> -->");
   const { surface, names } = extractSurface(commented);
-  assert.equal(surface.idl["interface Document"], undefined);
+  assert.equal(surface.idl["interface Window"], undefined);
   assert.deepEqual(surface.permissionsPolicyFeatures, ["tools"]);
   assert.deepEqual(
     missingDependencies(names).map(([definition, member]) => `${definition}.${member}`),
-    ["interface Document.modelContext"],
+    ["interface Window.toolManager"],
   );
 });
 
 test("moving a member into a partial definition is not a missing member", () => {
   const moved = replaceOnce(fixture, "  required ToolExecuteCallback execute;\n", "")
-    + '\n<xmp class="idl">\npartial dictionary ModelContextTool {\n  required ToolExecuteCallback execute;\n};\n</xmp>\n';
+    + '\n<xmp class="idl">\npartial dictionary ToolManagerTool {\n  required ToolExecuteCallback execute;\n};\n</xmp>\n';
   const { names } = extractSurface(moved);
   assert.deepEqual(missingDependencies(names), []);
   assert.deepEqual(drift(moved), [
-    "~ dictionary ModelContextTool",
-    "    - dictionary ModelContextTool",
-    "    + dictionary ModelContextTool; partial dictionary ModelContextTool",
+    "~ dictionary ToolManagerTool",
+    "    - dictionary ToolManagerTool",
+    "    + dictionary ToolManagerTool; partial dictionary ToolManagerTool",
   ]);
 });
 
@@ -139,7 +142,7 @@ test("blocks marked exclude and non-IDL code are ignored", () => {
 
 test("a removed member is drift", () => {
   const changed = replaceOnce(fixture, "  attribute EventHandler ontoolcancel;\n", "");
-  assert.deepEqual(drift(changed), ["~ interface ModelContext", "    - attribute EventHandler ontoolcancel"]);
+  assert.deepEqual(drift(changed), ["~ interface ToolManager", "    - attribute EventHandler ontoolcancel"]);
 });
 
 test("a changed signature is drift, shown as remove plus add", () => {
@@ -181,12 +184,12 @@ test("a new definition and a renamed policy feature are drift", () => {
   ]);
 });
 
-test("moving modelContext back to Navigator flags the package dependency", () => {
-  const changed = replaceOnce(fixture, "partial interface Document {", "partial interface Navigator {");
+test("moving toolManager to Navigator flags the package dependency", () => {
+  const changed = replaceOnce(fixture, "partial interface Window {", "partial interface Navigator {");
   const { names } = extractSurface(changed);
   assert.deepEqual(
     missingDependencies(names).map(([definition, member]) => `${definition}.${member}`),
-    ["interface Document.modelContext"],
+    ["interface Window.toolManager"],
   );
 });
 

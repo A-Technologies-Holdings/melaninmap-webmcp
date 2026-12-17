@@ -33,6 +33,8 @@ export type ModelContextTool<Result = ModelContextToolResult> = {
   title?: string;
   /** JSON Schema object describing the tool's arguments. */
   inputSchema: Record<string, unknown>;
+  /** The current draft requires a schema even for unconstrained results. */
+  outputSchema?: Record<string, unknown>;
   /** MCP-style behavior hints (e.g. readOnlyHint). */
   annotations?: { readOnlyHint?: boolean } & Record<string, unknown>;
   execute: (args: Record<string, unknown>, options?: ToolExecutionOptions) => Promise<Result>;

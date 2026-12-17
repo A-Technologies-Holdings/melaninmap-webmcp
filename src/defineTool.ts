@@ -224,6 +224,8 @@ export type ToolSpec<Args> = {
    */
   title?: string;
   inputSchema: Record<string, unknown>;
+  /** Schema of the encoded response, including refusals and failures. */
+  outputSchema?: Record<string, unknown>;
   annotations?: ModelContextTool["annotations"];
   /** Validate and narrow raw model-supplied arguments, or return null. */
   parseArgs: (raw: Record<string, unknown>) => Args | null;
@@ -283,6 +285,7 @@ export function defineReadTool<Args>(spec: ToolSpec<Args>): ModelContextTool<unk
     description: spec.description,
     ...(typeof spec.title === "string" ? { title: spec.title } : {}),
     inputSchema: spec.inputSchema,
+    ...(spec.outputSchema !== undefined ? { outputSchema: spec.outputSchema } : {}),
     // readOnlyHint is derived, not caller-set: the spread order makes the
     // tool kind win over spec.annotations so a read tool can never be marked
     // non-read-only (and, below, a consequential tool can never claim to be).
@@ -629,6 +632,7 @@ export function defineConsequentialTool<Args>(
     description: spec.description,
     ...(typeof spec.title === "string" ? { title: spec.title } : {}),
     inputSchema: spec.inputSchema,
+    ...(spec.outputSchema !== undefined ? { outputSchema: spec.outputSchema } : {}),
     annotations: { ...spec.annotations, readOnlyHint: false, consequentialHint: true },
     execute: async (raw, hostOptions) => {
       const options = executionOptions(hostOptions);

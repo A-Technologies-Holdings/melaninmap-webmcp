@@ -5,8 +5,8 @@
     "path": "index.bs",
     "ref": "main",
     "url": "https://raw.githubusercontent.com/webmachinelearning/webmcp/main/index.bs",
-    "commit": "818b5c0492a8a23a4ee8bc3d988416684a380f3f",
-    "commitDate": "2026-12-08T10:52:16Z"
+    "commit": "66c1f941c646779a24dcd29652e9dbb58fb0f51d",
+    "commitDate": "2026-12-16T14:52:45Z"
   },
   "surface": {
     "idl": {
@@ -26,23 +26,14 @@
           "sequence<USVString> fromOrigins"
         ]
       },
-      "dictionary ModelContextRegisterToolOptions": {
-        "declaration": "dictionary ModelContextRegisterToolOptions",
-        "members": [
-          "AbortSignal signal",
-          "sequence<USVString> exposedTo = []"
-        ]
-      },
-      "dictionary ModelContextTool": {
-        "declaration": "dictionary ModelContextTool",
+      "dictionary NaturalLanguageProperties": {
+        "declaration": "dictionary NaturalLanguageProperties",
         "members": [
           "ToolAnnotations annotations",
           "USVString title",
-          "object inputSchema",
-          "object outputSchema",
           "required DOMString description",
-          "required DOMString name",
-          "required ToolExecuteCallback execute"
+          "required object inputSchema",
+          "required object outputSchema"
         ]
       },
       "dictionary ToolActivatedEventInit": {
@@ -72,6 +63,21 @@
           "required AbortSignal signal"
         ]
       },
+      "dictionary ToolManagerRegisterToolOptions": {
+        "declaration": "dictionary ToolManagerRegisterToolOptions",
+        "members": [
+          "AbortSignal signal",
+          "sequence<USVString> exposedTo = []"
+        ]
+      },
+      "dictionary ToolManagerTool": {
+        "declaration": "dictionary ToolManagerTool",
+        "members": [
+          "NaturalLanguageProperties naturalLanguageProperties",
+          "required DOMString name",
+          "required ToolExecuteCallback execute"
+        ]
+      },
       "interface Document": {
         "declaration": "partial interface Document",
         "members": [
@@ -83,11 +89,7 @@
         "members": [
           "Promise<DOMString> executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {})",
           "Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {})",
-          "Promise<undefined> registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {})",
-          "attribute EventHandler ontoolactivated",
-          "attribute EventHandler ontoolcancel",
-          "attribute EventHandler ontoolchange",
-          "undefined waitForToolsUntil(Promise<any> promise)"
+          "attribute EventHandler ontoolchange"
         ]
       },
       "interface Tool": {
@@ -115,6 +117,21 @@
         "members": [
           "constructor(DOMString type, optional ToolCancelEventInit eventInitDict = {})",
           "readonly attribute DOMString toolName"
+        ]
+      },
+      "interface ToolManager": {
+        "declaration": "[Exposed=Window, SecureContext] interface ToolManager : EventTarget",
+        "members": [
+          "Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {})",
+          "attribute EventHandler ontoolactivated",
+          "attribute EventHandler ontoolcancel",
+          "undefined waitForToolsUntil(Promise<any> promise)"
+        ]
+      },
+      "interface Window": {
+        "declaration": "partial interface Window",
+        "members": [
+          "[SecureContext] readonly attribute ToolManager toolManager"
         ]
       }
     },

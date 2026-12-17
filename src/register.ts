@@ -1,7 +1,7 @@
 /**
  * Feature-detected registration against the proposed Web Model Context API.
  *
- * `document.modelContext` (and the older `navigator.modelContext`) is a browser proposal,
+ * `window.toolManager` is a browser proposal,
  * not a shipped standard. Nothing here may assume it exists: unsupported
  * browsers receive a silent no-op. Experimental browser support is detected
  * rather than inferred from user-agent strings. Load it lazily, after your app has mounted, so a change in
@@ -292,14 +292,27 @@ function narrowModelContext(candidate: unknown): (DetectedModelContext & { ident
  * deployed registrar in `reference/`, which matters because that file is
  * published beside this one as the same thing done for real.
  *
- * `document.modelContext` is checked first: it is where the spec and Chrome 152
- * and later expose the API. `navigator.modelContext` is the pre-2026-05 location
- * (Chrome 146 to 151 and older polyfills), kept as a fallback so a stale
- * polyfill on `navigator` cannot win over the browser's own host. The two are
- * checked independently, so an object that exists but exposes no registrar
- * does not mask a working one at the other location.
+ * Prefer ToolManager. Older browsers expose the flat tool dictionary
+ * on document or navigator instead. Only probe alternatives before an
+ * actual registration, since the host may throw after accepting a tool.
  */
 function detectHost(): (DetectedModelContext & { identity: object }) | null {
+  try {
+    const manager = (globalThis.window as unknown as { toolManager?: { registerTool?: unknown } } | undefined)?.toolManager;
+    const register = manager?.registerTool;
+    if (manager && typeof manager === "object" && typeof register === "function") {
+      return {
+        identity: manager,
+        registerTool(tool, options) {
+          const { name, execute, title, description, inputSchema, annotations, outputSchema = {} } = tool;
+          return register.call(manager, {
+            name, execute,
+            naturalLanguageProperties: { title, description, inputSchema, outputSchema, annotations },
+          }, options);
+        },
+      };
+    }
+  } catch { /* A locked getter may still leave a legacy host available. */ }
   for (const target of ["document", "navigator"] as const) {
     try {
       const surface = (globalThis as unknown as Record<string, { modelContext?: unknown }>)[target];
