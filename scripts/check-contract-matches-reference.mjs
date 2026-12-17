@@ -116,6 +116,119 @@ function extractDeclaredTools(source) {
 }
 
 /**
+ * Accept the two reviewed host paths: incremental registration of every
+ * element, or a bulk handoff of the same array. Reject unfamiliar control
+ * flow rather than treating an array declaration as proof of registration.
+ */
+function reachesHost(file, list, checker) {
+  const registrar = file.statements.find(node =>
+    ts.isFunctionDeclaration(node) && node.name?.text === "registerAgentTools");
+  if (!registrar?.body || !(list.parent.flags & ts.NodeFlags.Const)) return false;
+  const symbol = node => checker.getSymbolAtLocation(node);
+  const uses = (node, id) => ts.isIdentifier(node) && !!symbol(id) && symbol(node) === symbol(id);
+  const statement = list.parent.parent;
+  const block = statement.parent;
+  if (!ts.isBlock(block)) return false;
+  const after = block.statements.slice(block.statements.indexOf(statement) + 1);
+  // The reference declares the list before try, an async host may declare
+  // it inside try. Only allow a bookkeeping flag before dispatch.
+  if (after[0] && ts.isVariableStatement(after[0])) {
+    const declarations = after[0].declarationList.declarations;
+    if (declarations.length !== 1 || declarations[0].initializer?.kind !== ts.SyntaxKind.FalseKeyword) return false;
+    after.shift();
+  }
+  const guarded = block === registrar.body ? after[0] : block.parent;
+  if (!guarded || !ts.isTryStatement(guarded) || guarded.parent !== registrar.body ||
+      (block !== registrar.body && guarded.tryBlock !== block)) return false;
+  // Both supported forms may return conditionally for consent or lifecycle
+  // reasons. A direct exit before dispatch makes the entire list unreachable.
+  const exitsBefore = (body, end) => body.statements.slice(0, body.statements.indexOf(end))
+    .some(node => ts.isReturnStatement(node) || ts.isThrowStatement(node));
+  if (exitsBefore(registrar.body, guarded) ||
+      (block !== registrar.body && exitsBefore(block, statement))) return false;
+  const branch = block === registrar.body ? guarded.tryBlock.statements[0] : after[0];
+  if (!branch || !ts.isIfStatement(branch) || !ts.isBlock(branch.thenStatement)) return false;
+  const bulk = branch.elseStatement;
+  if (!bulk || !ts.isIfStatement(bulk) || !ts.isBlock(bulk.thenStatement) || bulk.elseStatement) return false;
+  const host = branch.expression;
+  if (!ts.isPropertyAccessExpression(host) || !ts.isIdentifier(host.expression)) return false;
+  // The same identifier on both paths is insufficient if it points at a
+  // substitute object or a local function shadows the host detector.
+  const bindings = symbol(host.expression)?.declarations;
+  if (bindings?.length !== 1 || !ts.isVariableDeclaration(bindings[0]) ||
+      !(bindings[0].parent.flags & ts.NodeFlags.Const) ||
+      bindings[0].parent.parent.parent !== registrar.body) return false;
+  const init = bindings[0].initializer;
+  if (!init || !ts.isCallExpression(init) || init.arguments.length ||
+      !ts.isIdentifier(init.expression) || init.expression.text !== "detectModelContext") return false;
+  const detector = symbol(init.expression)?.declarations;
+  if (detector?.length !== 1 || !ts.isFunctionDeclaration(detector[0]) ||
+      !detector[0].body || detector[0].parent !== file) return false;
+  const onHost = (node, method) => ts.isPropertyAccessExpression(node) &&
+    node.name.text === method && uses(node.expression, host.expression);
+  if (!onHost(host, "registerTool") || !onHost(bulk.expression, "provideContext")) return false;
+
+  // Include calls outside the expected branches and inside nested arguments.
+  let dispatches = 0;
+  function countCalls(node) {
+    if (ts.isCallExpression(node) &&
+        (onHost(node.expression, "registerTool") || onHost(node.expression, "provideContext"))) dispatches++;
+    ts.forEachChild(node, countCalls);
+  }
+  countCalls(registrar.body);
+  if (dispatches !== 2) return false;
+
+  function hostCall(statement, method) {
+    if (!statement || !ts.isExpressionStatement(statement)) return null;
+    let call = statement.expression;
+    if (ts.isAwaitExpression(call)) {
+      call = call.expression;
+      if (ts.isCallExpression(call) && ts.isIdentifier(call.expression) &&
+          call.expression.text === "withRegistrationDeadline") call = call.arguments[0];
+    }
+    return call && ts.isCallExpression(call) && onHost(call.expression, method) ? call : null;
+  }
+
+  const [loop, extra] = branch.thenStatement.statements;
+  if (!loop || extra || !ts.isForOfStatement(loop) || !uses(loop.expression, list.name) ||
+      !ts.isVariableDeclarationList(loop.initializer) || !(loop.initializer.flags & ts.NodeFlags.Const) ||
+      !ts.isBlock(loop.statement)) return false;
+  const item = loop.initializer.declarations[0]?.name;
+  if (!item || !ts.isIdentifier(item)) return false;
+  const steps = [...loop.statement.statements];
+  // The supported async loop may stop when its registration is cancelled.
+  if (steps[0] && ts.isIfStatement(steps[0])) {
+    const guard = steps.shift();
+    const condition = guard.expression;
+    const state = (node, field) => ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) && !!symbol(node.expression) && node.name.text === field;
+    if (guard.elseStatement || !ts.isReturnStatement(guard.thenStatement) || guard.thenStatement.expression ||
+        !ts.isBinaryExpression(condition) || condition.operatorToken.kind !== ts.SyntaxKind.BarBarToken ||
+        !state(condition.left, "aborted") || !state(condition.right, "released")) return false;
+  }
+  const one = hostCall(steps.shift(), "registerTool");
+  if (!one?.arguments.length || !uses(one.arguments[0], item)) return false;
+  if (one.arguments.length > 1) {
+    const options = one.arguments[1];
+    if (one.arguments.length !== 2 || !ts.isObjectLiteralExpression(options) ||
+        options.properties.length !== 1 || !ts.isShorthandPropertyAssignment(options.properties[0]) ||
+        options.properties[0].name.text !== "signal") return false;
+  }
+  if (steps.length) {
+    const flag = steps[0];
+    if (steps.length !== 1 || !ts.isExpressionStatement(flag) ||
+        !ts.isBinaryExpression(flag.expression) || flag.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+        !ts.isIdentifier(flag.expression.left) || flag.expression.right.kind !== ts.SyntaxKind.TrueKeyword) return false;
+  }
+  const [send, more] = bulk.thenStatement.statements;
+  const all = hostCall(send, "provideContext");
+  if (more || all?.arguments.length !== 1 || !ts.isObjectLiteralExpression(all.arguments[0])) return false;
+  const [property, override] = all.arguments[0].properties;
+  return !override && !!property && ts.isShorthandPropertyAssignment(property) &&
+    property.name.text === "tools" && checker.getShorthandAssignmentValueSymbol(property) === symbol(list.name);
+}
+
+/**
  * The tool names a registrar actually REGISTERS.
  *
  * Read from the `const tools = [...]` array (or its exact, local, no-argument
@@ -143,6 +256,14 @@ function extractRegisteredToolNames(source) {
   visit(file);
   if (toolDeclarations.length !== 1) return null;
 
+  // Resolve this one source file without loading imports or ambient types.
+  const compilerOptions = { noLib: true, noResolve: true };
+  const host = ts.createCompilerHost(compilerOptions);
+  host.getSourceFile = name => name === file.fileName ? file : undefined;
+  const program = ts.createProgram([file.fileName], compilerOptions, host);
+  const checker = program.getTypeChecker();
+  if (!reachesHost(file, toolDeclarations[0], checker)) return null;
+
   let initializer = toolDeclarations[0].initializer;
   if (initializer && ts.isCallExpression(initializer)) {
     if (!ts.isIdentifier(initializer.expression) || initializer.arguments.length !== 0) return null;
@@ -154,12 +275,7 @@ function extractRegisteredToolNames(source) {
     const getter = getters[0];
     // Match the invoked binding, not merely a top-level name: a parameter or
     // local variable can shadow an otherwise matching, unused declaration.
-    // Resolve this one source file without loading imports or ambient types.
-    const compilerOptions = { noLib: true, noResolve: true };
-    const host = ts.createCompilerHost(compilerOptions);
-    host.getSourceFile = name => name === file.fileName ? file : undefined;
-    const program = ts.createProgram([file.fileName], compilerOptions, host);
-    const declarations = program.getTypeChecker().getSymbolAtLocation(initializer.expression)?.declarations;
+    const declarations = checker.getSymbolAtLocation(initializer.expression)?.declarations;
     if (declarations?.length !== 1 || declarations[0] !== getter) return null;
     if (getter.asteriskToken || getter.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.AsyncKeyword)) return null;
     if (getter.parameters.length !== 0 || !getter.body || getter.body.statements.length !== 1) return null;
@@ -171,6 +287,9 @@ function extractRegisteredToolNames(source) {
   const identifiers = [];
   for (const element of initializer.elements) {
     if (!ts.isIdentifier(element)) return null;
+    const defs = checker.getSymbolAtLocation(element)?.declarations;
+    if (defs?.length !== 1 || !ts.isVariableDeclaration(defs[0]) ||
+        defs[0].parent.parent.parent !== file) return null;
     identifiers.push(element.text);
   }
   if (new Set(identifiers).size !== identifiers.length) return null;
