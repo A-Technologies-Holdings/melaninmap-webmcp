@@ -378,8 +378,10 @@ style takes no `{ signal }`, so its tools live for the page. `provideContext` wa
 removed from the spec and from Chrome 147; only older polyfills reach this path,
 and it will be dropped in the next major version.
 
-The host is looked up at `document.modelContext` first, where the spec and
-Chrome 152 and later expose it, then at the older `navigator.modelContext`.
+Registration tries `window.toolManager`, then `document.modelContext`
+and `navigator.modelContext`. For ToolManager the adapter nests tool
+metadata in `naturalLanguageProperties`, using `{}` for an unspecified
+output schema. A registration failure never triggers a second host.
 
 Both registration functions check every tool against the spec's rules before
 touching the host: a name of 1 to 128 characters from `[A-Za-z0-9_.-]` and a
