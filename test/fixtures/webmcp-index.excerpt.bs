@@ -6,7 +6,7 @@ Status: CG-DRAFT
 
 <!--
   Test fixture for scripts/check-spec-drift.mjs. Excerpted verbatim from
-  https://github.com/webmachinelearning/webmcp/blob/66c1f941c646779a24dcd29652e9dbb58fb0f51d/index.bs
+  https://github.com/webmachinelearning/webmcp/blob/2821e35d9e03ddd9185f8eaf8bb76c76a316d9fc/index.bs
   (every IDL block plus the permissions-policy definition, with placeholder prose). Copyright W3C Web Machine Learning Community Group
   contributors, under the W3C Software and Document License:
   https://www.w3.org/copyright/software-license-2023/
@@ -89,7 +89,6 @@ Prose that the extractor must ignore.
 [Exposed=Window, SecureContext]
 interface ModelContext : EventTarget {
   Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {});
-  Promise<DOMString> executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {});
 
   attribute EventHandler ontoolchange;
 };
@@ -100,14 +99,6 @@ Prose that the extractor must ignore.
 <xmp class="idl">
 dictionary ModelContextGetToolOptions {
   sequence<USVString> fromOrigins;
-};
-</xmp>
-
-Prose that the extractor must ignore.
-
-<xmp class="idl">
-dictionary ModelContextExecuteToolOptions {
-  AbortSignal signal;
 };
 </xmp>
 
@@ -127,6 +118,16 @@ interface Tool {
   readonly attribute WindowProxy? source;
   readonly attribute USVString origin;
   readonly attribute object? annotations;
+
+  Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {});
+};
+</xmp>
+
+Prose that the extractor must ignore.
+
+<xmp class="idl">
+dictionary ToolExecuteOptions {
+  AbortSignal signal;
 };
 </xmp>
 

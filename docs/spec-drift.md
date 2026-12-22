@@ -1,5 +1,16 @@
 # WebMCP spec drift
 
+## December 18, 2026 draft
+
+[Upstream change 420](https://github.com/webmachinelearning/webmcp/pull/420)
+moves invocation to `Tool.execute(inputObject, options)`. Discovery stays on
+`document.modelContext.getTools()`. The registration callback and consent
+gate are unchanged. The browser suite prefers the discovered tool's method
+and propagates rejection without calling a second API. For older hosts it
+keeps the legacy execution path, including the pre-dispatch input parsing
+fallback. Tests with an injected tool cover the new method. Native coverage
+depends on which API the browser exposes.
+
 ## December 16, 2026 draft
 
 [Upstream change 416](https://github.com/webmachinelearning/webmcp/pull/416)
