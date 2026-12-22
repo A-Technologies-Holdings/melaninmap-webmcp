@@ -42,13 +42,13 @@ test("extracts the WebMCP surface from the spec's IDL blocks", () => {
   const { idl, permissionsPolicyFeatures } = baseline.surface;
   assert.deepEqual(Object.keys(idl), [
     "callback ToolExecuteCallback",
-    "dictionary ModelContextExecuteToolOptions",
     "dictionary ModelContextGetToolOptions",
     "dictionary NaturalLanguageProperties",
     "dictionary ToolActivatedEventInit",
     "dictionary ToolAnnotations",
     "dictionary ToolCancelEventInit",
     "dictionary ToolExecuteCallbackOptions",
+    "dictionary ToolExecuteOptions",
     "dictionary ToolManagerRegisterToolOptions",
     "dictionary ToolManagerTool",
     "interface Document",
@@ -64,6 +64,10 @@ test("extracts the WebMCP surface from the spec's IDL blocks", () => {
     "[SecureContext, SameObject] readonly attribute ModelContext modelContext",
   ]);
   assert.equal(idl["interface ModelContext"].declaration, "[Exposed=Window, SecureContext] interface ModelContext : EventTarget");
+  assert.ok(idl["interface Tool"].members.includes(
+    "Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
+  ));
+  assert.deepEqual(idl["dictionary ToolExecuteOptions"].members, ["AbortSignal signal"]);
   assert.ok(idl["interface ToolManager"].members.includes(
     "Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {})",
   ));

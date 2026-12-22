@@ -6,8 +6,7 @@
  * chrome://flags/#enable-webmcp-testing). The playground registers through
  * the package's real feature detection, and the tests call the tool the way
  * an in-page agent does: `document.modelContext.getTools()` then
- * `executeTool()`. That is the closest a test can get to a browser agent
- * invoking the tool.
+ * `tool.execute()` or the older `document.modelContext.executeTool()`.
  *
  * If a Playwright bump brings a Chromium whose WebMCP surface moved, these
  * fail first; docs/spec-drift.md records what each version is known to do.
@@ -17,12 +16,7 @@ import { CODES, consentDialog, expect, openPlayground, test } from "./fixtures.m
 
 const TOOL = "demo_counter_update";
 
-/**
- * Start executeTool() for the playground tool and leave its promise on
- * window.__hostCall. The spec takes an input object; Chromium before the
- * spec's #246 change (including 153) takes a JSON string and rejects an
- * object before the tool runs, so falling back cannot execute anything twice.
- */
+/** Leave the call pending while Playwright interacts with the consent dialog. */
 async function startHostCall(page, { abortable = false } = {}) {
   return page.evaluate(
     async ({ name, abortable }) => {
@@ -32,31 +26,17 @@ async function startHostCall(page, { abortable = false } = {}) {
       const controller = new AbortController();
       window.__hostAbort = () => controller.abort();
       const options = abortable ? { signal: controller.signal } : {};
-      const settle = (promise) =>
-        promise.then(
-          (value) => ({ value }),
-          (error) => ({ error: error?.name ?? String(error), message: error?.message }),
-        );
-      let inputForm = "object";
-      window.__hostCall = settle(document.modelContext.executeTool(tool, {}, options)).then((first) => {
-        // Retry only the input-parse rejection, which happens before the tool
-        // runs; any other failure is returned as is, never re-executed.
-        if (first.error !== "UnknownError" || !/parse input/i.test(first.message ?? "")) {
-          return { ...first, inputForm };
-        }
-        inputForm = "json-string";
-        return settle(document.modelContext.executeTool(tool, "{}", options)).then((second) => ({
-          ...second,
-          inputForm,
-        }));
-      });
+      const { executeHostTool } = await import("/browser-tests/host-execution.mjs");
+      window.__hostCall = executeHostTool(document.modelContext, tool, options).catch(
+        (error) => ({ error: error?.name ?? String(error), message: error?.message }),
+      );
       return { annotations: tool.annotations ?? null };
     },
     { name: TOOL, abortable },
   );
 }
 
-/** Parse executeTool's string result down to the package's envelope. */
+/** Parse the host's string result down to the package's envelope. */
 function envelopeFrom(serialized) {
   const outer = JSON.parse(serialized);
   // The package returns an MCP-style content array, which the host
@@ -67,8 +47,8 @@ function envelopeFrom(serialized) {
 
 test.beforeEach(async ({ page }) => {
   await openPlayground(page);
-  const supported = await page.evaluate(() => typeof document.modelContext?.executeTool === "function");
-  expect(supported, "document.modelContext with executeTool() is missing behind --enable-features=WebMCP").toBe(true);
+  const supported = await page.evaluate(() => typeof document.modelContext?.getTools === "function");
+  expect(supported, "document.modelContext with getTools() is missing behind --enable-features=WebMCP").toBe(true);
   await expect(page.locator("#registration")).toHaveText("Registered with this browser");
 });
 
@@ -94,13 +74,13 @@ test("a host-invoked call waits for a real click on Confirm", async ({ page }) =
 
   await dialog.getByRole("button", { name: "Add one" }).click();
   const call = await page.evaluate(() => window.__hostCall);
-  test.info().annotations.push({ type: "executeTool input form", description: call.inputForm });
+  test.info().annotations.push({ type: "host input form", description: call.inputForm });
   expect(call.error).toBeUndefined();
   expect(envelopeFrom(call.value)).toEqual({ ok: true, count: 1 });
   await expect(page.locator("#count")).toHaveText("1");
 });
 
-test("aborting executeTool() removes the dialog and never runs the action", async ({ page }) => {
+test("aborting a host call removes the dialog and never runs the action", async ({ page }) => {
   await startHostCall(page, { abortable: true });
   const dialog = consentDialog(page);
   await expect(dialog).toBeVisible();
@@ -128,14 +108,11 @@ test("resultFormat json reaches the agent as the envelope itself, not double-enc
       defineReadTool(spec("format_mcp")),
     ]);
     const tools = await document.modelContext.getTools();
+    const { executeHostTool } = await import("/browser-tests/host-execution.mjs");
     const call = async (name) => {
       const tool = tools.find((candidate) => candidate.name === name);
-      try {
-        return await document.modelContext.executeTool(tool, {});
-      } catch (error) {
-        if (error?.name !== "UnknownError" || !/parse input/i.test(error?.message ?? "")) throw error;
-        return document.modelContext.executeTool(tool, "{}");
-      }
+      if (!tool) throw new Error(`${name} is not registered with the host`);
+      return (await executeHostTool(document.modelContext, tool)).value;
     };
     return { registered, json: await call("format_json"), mcp: await call("format_mcp") };
   });

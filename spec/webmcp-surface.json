@@ -5,20 +5,14 @@
     "path": "index.bs",
     "ref": "main",
     "url": "https://raw.githubusercontent.com/webmachinelearning/webmcp/main/index.bs",
-    "commit": "66c1f941c646779a24dcd29652e9dbb58fb0f51d",
-    "commitDate": "2026-12-16T14:52:45Z"
+    "commit": "2821e35d9e03ddd9185f8eaf8bb76c76a316d9fc",
+    "commitDate": "2026-12-18T18:31:14Z"
   },
   "surface": {
     "idl": {
       "callback ToolExecuteCallback": {
         "declaration": "callback ToolExecuteCallback = Promise<any> (object inputObject, ToolExecuteCallbackOptions options)",
         "members": []
-      },
-      "dictionary ModelContextExecuteToolOptions": {
-        "declaration": "dictionary ModelContextExecuteToolOptions",
-        "members": [
-          "AbortSignal signal"
-        ]
       },
       "dictionary ModelContextGetToolOptions": {
         "declaration": "dictionary ModelContextGetToolOptions",
@@ -63,6 +57,12 @@
           "required AbortSignal signal"
         ]
       },
+      "dictionary ToolExecuteOptions": {
+        "declaration": "dictionary ToolExecuteOptions",
+        "members": [
+          "AbortSignal signal"
+        ]
+      },
       "dictionary ToolManagerRegisterToolOptions": {
         "declaration": "dictionary ToolManagerRegisterToolOptions",
         "members": [
@@ -87,7 +87,6 @@
       "interface ModelContext": {
         "declaration": "[Exposed=Window, SecureContext] interface ModelContext : EventTarget",
         "members": [
-          "Promise<DOMString> executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {})",
           "Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {})",
           "attribute EventHandler ontoolchange"
         ]
@@ -95,6 +94,7 @@
       "interface Tool": {
         "declaration": "[Exposed=Window, SecureContext] interface Tool",
         "members": [
+          "Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
           "readonly attribute DOMString description",
           "readonly attribute DOMString name",
           "readonly attribute DOMString title",
