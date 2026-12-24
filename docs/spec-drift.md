@@ -1,5 +1,18 @@
 # WebMCP spec drift
 
+## December 24, 2026 draft
+
+[Snapshot 33c77fa](https://github.com/webmachinelearning/webmcp/blob/33c77fa7c2a20c1fec95dfae0eb287041d5b7980/index.bs)
+introduces ToolSource discovery, structured results, effect hints and
+`exposedToOrigins`. The package keeps `exposedTo` as its public option.
+ToolManager receives the same checked list under both names. No ancestor
+origins are added. Legacy modelContext hosts still receive the flat tool.
+
+The browser suite waits for the ToolSource change event on both registration
+and removal. Earlier Chromium versions use getTools and serialized results.
+Injected tests exercise the new observer and registration metadata. A pass on
+an older browser only establishes compatibility with that browser.
+
 ## December 18, 2026 draft
 
 [Upstream change 420](https://github.com/webmachinelearning/webmcp/pull/420)

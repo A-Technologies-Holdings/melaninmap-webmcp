@@ -47,3 +47,28 @@ test("legacy cancellation never retries", async () => {
   await assert.rejects(executeHostTool(host, {}), { name: "AbortError" });
   assert.equal(calls, 1);
 });
+
+test("ToolSource waits for discovery and observes removal on the same source", async () => {
+  const { discoverTools } = await import("../browser-tests/host-execution.mjs");
+  let instance;
+  const host = { ToolSource: class extends EventTarget {
+    tools = [];
+    constructor(target) {
+      super();
+      assert.equal(target, host);
+      assert.equal(instance, undefined);
+      instance = this;
+    }
+    publish(tools) {
+      this.tools = tools;
+      this.dispatchEvent(new Event("change"));
+    }
+  } };
+  const pending = discoverTools(tools => tools.length === 1, host);
+  instance.publish([]);
+  instance.publish([{ name: "demo" }]);
+  assert.equal((await pending)[0].name, "demo");
+  const removed = discoverTools(tools => tools.length === 0, host);
+  instance.publish([]);
+  assert.deepEqual(await removed, []);
+});

@@ -5,7 +5,7 @@
  * Chromium with `--enable-features=WebMCP` (the switch behind
  * chrome://flags/#enable-webmcp-testing). The playground registers through
  * the package's real feature detection, and the tests call the tool the way
- * an in-page agent does: `document.modelContext.getTools()` then
+ * an in-page agent does through ToolSource or legacy getTools(), then
  * `tool.execute()` or the older `document.modelContext.executeTool()`.
  *
  * If a Playwright bump brings a Chromium whose WebMCP surface moved, these
@@ -20,13 +20,13 @@ const TOOL = "demo_counter_update";
 async function startHostCall(page, { abortable = false } = {}) {
   return page.evaluate(
     async ({ name, abortable }) => {
-      const tools = await document.modelContext.getTools();
+      const { discoverTools, executeHostTool } = await import("/browser-tests/host-execution.mjs");
+      const tools = await discoverTools(rows => rows.some(tool => tool.name === name));
       const tool = tools.find((candidate) => candidate.name === name);
       if (!tool) throw new Error(`${name} is not registered with the host`);
       const controller = new AbortController();
       window.__hostAbort = () => controller.abort();
       const options = abortable ? { signal: controller.signal } : {};
-      const { executeHostTool } = await import("/browser-tests/host-execution.mjs");
       window.__hostCall = executeHostTool(document.modelContext, tool, options).catch(
         (error) => ({ error: error?.name ?? String(error), message: error?.message }),
       );
@@ -38,7 +38,7 @@ async function startHostCall(page, { abortable = false } = {}) {
 
 /** Parse the host's string result down to the package's envelope. */
 function envelopeFrom(serialized) {
-  const outer = JSON.parse(serialized);
+  const outer = typeof serialized === "string" ? JSON.parse(serialized) : serialized;
   // The package returns an MCP-style content array, which the host
   // JSON-serializes as a whole (see docs/spec-drift.md, "double encoding").
   if (Array.isArray(outer?.content)) return JSON.parse(outer.content[0].text);
@@ -47,14 +47,15 @@ function envelopeFrom(serialized) {
 
 test.beforeEach(async ({ page }) => {
   await openPlayground(page);
-  const supported = await page.evaluate(() => typeof document.modelContext?.getTools === "function");
-  expect(supported, "document.modelContext with getTools() is missing behind --enable-features=WebMCP").toBe(true);
+  const supported = await page.evaluate(() => typeof window.ToolSource === "function" || typeof document.modelContext?.getTools === "function");
+  expect(supported, "ToolSource and getTools() are missing behind --enable-features=WebMCP").toBe(true);
   await expect(page.locator("#registration")).toHaveText("Registered with this browser");
 });
 
 test("the registered tool reaches the host as not read-only", async ({ page }) => {
   const { annotations } = await startHostCall(page);
-  expect(annotations).toMatchObject({ readOnlyHint: false });
+  if (annotations?.effectHint !== undefined) expect(annotations.effectHint).toBe("consequential");
+  else expect(annotations).toMatchObject({ readOnlyHint: false });
   test.info().annotations.push({ type: "host annotations", description: JSON.stringify(annotations) });
   await expect(consentDialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -107,8 +108,9 @@ test("resultFormat json reaches the agent as the envelope itself, not double-enc
       defineReadTool(spec("format_json", "json")),
       defineReadTool(spec("format_mcp")),
     ]);
-    const tools = await document.modelContext.getTools();
-    const { executeHostTool } = await import("/browser-tests/host-execution.mjs");
+    const { discoverTools, executeHostTool } = await import("/browser-tests/host-execution.mjs");
+    const tools = await discoverTools(rows =>
+      ["format_json", "format_mcp"].every(name => rows.some(tool => tool.name === name)));
     const call = async (name) => {
       const tool = tools.find((candidate) => candidate.name === name);
       if (!tool) throw new Error(`${name} is not registered with the host`);
@@ -117,10 +119,10 @@ test("resultFormat json reaches the agent as the envelope itself, not double-enc
     return { registered, json: await call("format_json"), mcp: await call("format_mcp") };
   });
   expect(results.registered).toMatchObject({ registered: true, toolCount: 2 });
-  // One parse yields the refusal, readable by a model without unwrapping.
-  expect(JSON.parse(results.json)).toEqual({ ok: false, code: "consent_declined", message: "Do not retry." });
-  // The default still arrives wrapped, with the refusal as an escaped string.
-  expect(Array.isArray(JSON.parse(results.mcp).content)).toBe(true);
+  const decode = value => typeof value === "string" ? JSON.parse(value) : value;
+  expect(decode(results.json)).toEqual({ ok: false, code: "consent_declined", message: "Do not retry." });
+  // The default still arrives wrapped.
+  expect(Array.isArray(decode(results.mcp).content)).toBe(true);
 });
 
 test('native duplicate registration rejects and unregister removes only the owned tool', async ({ page }) => {
@@ -128,13 +130,20 @@ test('native duplicate registration rejects and unregister removes only the owne
     const { defineReadTool, registerAgentToolsAsync } = await import('/dist/index.js');
     const tool = defineReadTool({ name: 'native_lifecycle_fixture', description: 'fixture', inputSchema: {}, parseArgs: value => value, execute: async () => ({ ok: true }) });
     const owner = new AbortController();
-    await document.modelContext.registerTool(tool, { signal: owner.signal });
-    const before = (await document.modelContext.getTools()).map(tool => tool.name);
+    const { discoverTools } = await import("/browser-tests/host-execution.mjs");
+    const manager = window.toolManager ?? document.modelContext;
+    const { name, execute, ...metadata } = tool;
+    const registration = window.toolManager
+      ? { name, execute, naturalLanguageProperties: { ...metadata, outputSchema: {} } }
+      : tool;
+    await manager.registerTool(registration, { signal: owner.signal });
+    const hasTool = rows => rows.some(row => row.name === name);
+    const before = (await discoverTools(hasTool)).map(row => row.name);
     let duplicateError;
-    try { await document.modelContext.registerTool(tool); } catch (error) { duplicateError = error.name; }
+    try { await manager.registerTool(registration); } catch (error) { duplicateError = error.name; }
     const rejected = await registerAgentToolsAsync([tool]);
     owner.abort();
-    const after = (await document.modelContext.getTools()).map(tool => tool.name);
+    const after = (await discoverTools(rows => !hasTool(rows))).map(row => row.name);
     return { before, after, duplicateError, rejected };
   });
   expect(observed.before).toContain('native_lifecycle_fixture');

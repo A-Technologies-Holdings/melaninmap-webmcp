@@ -20,7 +20,13 @@ test("ToolManager receives metadata, original executor and registration options"
   const options = { signal: controller.signal, exposedTo: ["https://example.org"] };
   assert.equal((await registerAgentToolsAsync([tool], options)).registered, true);
   const { name, execute, ...naturalLanguageProperties } = tool;
-  assert.deepEqual(calls, [[{ name, execute, naturalLanguageProperties }, options]]);
+  assert.deepEqual(calls, [[{
+    name, execute,
+    naturalLanguageProperties: {
+      ...naturalLanguageProperties,
+      annotations: { ...tool.annotations, effectHint: "consequential" },
+    },
+  }, { ...options, exposedToOrigins: options.exposedTo }]]);
   assert.equal(registerAgentTools([tool]).reason, "already_registered");
   controller.abort();
   assert.equal((await registerAgentToolsAsync([tool])).registered, true);
@@ -46,13 +52,15 @@ test("blocked ToolManager falls back to the original flat tool", () => {
 test("both SDK builders preserve the explicit response schema", async () => {
   const { defineReadTool, defineConsequentialTool } = await import("../dist/index.js");
   const schemas = [];
-  globalThis.window = { toolManager: { registerTool(t) { schemas.push(t.naturalLanguageProperties.outputSchema); } } };
-  const spec = { description: "Fixture", inputSchema: {}, outputSchema: { type: "object", required: ["content"] },
+  const effects = [];
+  globalThis.window = { toolManager: { registerTool(t) { schemas.push(t.naturalLanguageProperties.outputSchema); effects.push(t.naturalLanguageProperties.annotations.effectHint); } } };
+  const spec = { annotations: { effectHint: "none" }, description: "Fixture", inputSchema: {}, outputSchema: { type: "object", required: ["content"] },
     parseArgs: () => ({}), execute: async () => ({ ok: true }) };
   const tools = [
     defineReadTool({ ...spec, name: "read" }),
     defineConsequentialTool({ ...spec, name: "write", describeConsent: () => ({}), consent: async () => ({ decision: "denied" }) }),
   ];
   assert.equal((await registerAgentToolsAsync(tools)).registered, true);
+  assert.deepEqual(effects, ["none", "consequential"]);
   assert.deepEqual(schemas, [spec.outputSchema, spec.outputSchema]);
 });

@@ -6,19 +6,11 @@ Status: CG-DRAFT
 
 <!--
   Test fixture for scripts/check-spec-drift.mjs. Excerpted verbatim from
-  https://github.com/webmachinelearning/webmcp/blob/2821e35d9e03ddd9185f8eaf8bb76c76a316d9fc/index.bs
+  https://github.com/webmachinelearning/webmcp/blob/33c77fa7c2a20c1fec95dfae0eb287041d5b7980/index.bs
   (every IDL block plus the permissions-policy definition, with placeholder prose). Copyright W3C Web Machine Learning Community Group
   contributors, under the W3C Software and Document License:
   https://www.w3.org/copyright/software-license-2023/
 -->
-
-Prose that the extractor must ignore.
-
-<xmp class="idl">
-partial interface Document {
-  [SecureContext, SameObject] readonly attribute ModelContext modelContext;
-};
-</xmp>
 
 Prose that the extractor must ignore.
 
@@ -28,20 +20,13 @@ partial interface Window {
 };
 </xmp>
 
-Prose that the extractor must ignore.
-
 <xmp class="idl">
 [Exposed=Window, SecureContext]
-interface ToolManager : EventTarget {
+interface ToolManager {
   Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {});
   undefined waitForToolsUntil(Promise<any> promise);
-
-  attribute EventHandler ontoolactivated;
-  attribute EventHandler ontoolcancel;
 };
 </xmp>
-
-Prose that the extractor must ignore.
 
 <xmp class="idl">
 dictionary ToolManagerTool {
@@ -60,11 +45,29 @@ dictionary NaturalLanguageProperties {
   ToolAnnotations annotations;
 };
 
+enum ToolEffect {
+  "unknown",
+  "none",
+  "modifies",
+  "consequential"
+};
+
+enum ToolOutputTrust {
+  "unknown",
+  "trusted",
+  "untrusted"
+};
+
+enum ToolAudience {
+  "unknown",
+  "user",
+  "developer"
+};
+
 dictionary ToolAnnotations {
-  boolean readOnlyHint = false;
-  boolean untrustedContentHint = false;
-  boolean consequentialHint = false;
-  boolean debugging = false;
+  ToolEffect effectHint = "unknown";
+  ToolOutputTrust outputTrustHint = "unknown";
+  ToolAudience audienceHint = "unknown";
 };
 
 dictionary ToolExecuteCallbackOptions {
@@ -74,35 +77,30 @@ dictionary ToolExecuteCallbackOptions {
 callback ToolExecuteCallback = Promise<any> (object inputObject, ToolExecuteCallbackOptions options);
 </xmp>
 
-Prose that the extractor must ignore.
-
 <xmp class="idl">
 dictionary ToolManagerRegisterToolOptions {
-  sequence<USVString> exposedTo = [];
+  sequence<USVString> exposedToOrigins = [];
+  sequence<USVString> composedUnderAncestorOrigins = [];
   AbortSignal signal;
 };
 </xmp>
 
-Prose that the extractor must ignore.
-
 <xmp class="idl">
+dictionary ToolSourceOptions {
+  sequence<USVString> fromOrigins = [];
+  AbortSignal signal;
+};
+
 [Exposed=Window, SecureContext]
-interface ModelContext : EventTarget {
-  Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {});
+interface ToolSource : EventTarget {
+  constructor(WindowProxy source, optional ToolSourceOptions options = {});
 
-  attribute EventHandler ontoolchange;
+  readonly attribute WindowProxy source;
+  readonly attribute FrozenArray<Tool> tools;
+
+  attribute EventHandler onchange;
 };
 </xmp>
-
-Prose that the extractor must ignore.
-
-<xmp class="idl">
-dictionary ModelContextGetToolOptions {
-  sequence<USVString> fromOrigins;
-};
-</xmp>
-
-Prose that the extractor must ignore.
 
 <xmp class="idl">
 [Exposed=Window, SecureContext]
@@ -119,11 +117,9 @@ interface Tool {
   readonly attribute USVString origin;
   readonly attribute object? annotations;
 
-  Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {});
+  Promise<any> execute(optional object inputObject, optional ToolExecuteOptions options = {});
 };
 </xmp>
-
-Prose that the extractor must ignore.
 
 <xmp class="idl">
 dictionary ToolExecuteOptions {
@@ -131,32 +127,11 @@ dictionary ToolExecuteOptions {
 };
 </xmp>
 
-Prose that the extractor must ignore.
-
 <xmp class="idl">
-[Exposed=Window, SecureContext]
-interface ToolActivatedEvent : Event {
-  constructor(DOMString type, optional ToolActivatedEventInit eventInitDict = {});
-  readonly attribute DOMString toolName;
-};
-
-dictionary ToolActivatedEventInit : EventInit {
-  DOMString toolName = "";
+[Exposed=Window, SecureContext, Serializable]
+interface ToolExecutionError : DOMException {
+  readonly attribute any cause;
 };
 </xmp>
 
-Prose that the extractor must ignore.
-
-<xmp class="idl">
-[Exposed=Window, SecureContext]
-interface ToolCancelEvent : Event {
-  constructor(DOMString type, optional ToolCancelEventInit eventInitDict = {});
-  readonly attribute DOMString toolName;
-};
-
-dictionary ToolCancelEventInit : EventInit {
-  DOMString toolName = "";
-};
-</xmp>
-
-<dfn permission>tools</dfn>
+<dfn permission>tool-composition</dfn>

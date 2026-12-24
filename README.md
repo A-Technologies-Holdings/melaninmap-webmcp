@@ -390,11 +390,18 @@ non-empty description. A tool that breaks them makes the whole call return
 including ones without WebMCP. Nothing registers, so you find the mistake in
 development rather than in a browser that quietly refused it.
 
-Tools registered from a cross-origin iframe need the embedder's permission:
-the WebMCP `tools` permissions-policy feature defaults to `'self'`, so the
-embedding page must grant it (`<iframe allow="tools" …>`). Without it the
-browser rejects `registerTool()` with `NotAllowedError`, which
-`registerAgentToolsAsync` reports as `unsupported`.
+The [December 24 draft](https://github.com/webmachinelearning/webmcp/blob/33c77fa7c2a20c1fec95dfae0eb287041d5b7980/index.bs)
+separates tool discovery from cross-origin composition. The SDK forwards the
+validated `exposedTo` list under both draft names in a single ToolManager
+call. An empty list limits discovery to the same origin. The SDK does not
+grant cross-origin ancestor composition. The `tool-composition` permissions
+policy controls browser-agent composition. An embedding permission alone
+does not grant discovery or bypass confirmation.
+
+ToolManager receives `effectHint: "none"` for reads and
+`effectHint: "consequential"` for consent-gated actions. Older annotation
+keys remain available for existing browsers. Hosts that provide ToolSource
+deliver their first tool list asynchronously through a change event.
 
 ## Writing tool descriptions
 

@@ -13,3 +13,26 @@ export async function executeHostTool(context, tool, options = {}) {
     return { value: await context.executeTool(tool, "{}", options), inputForm: "json-string" };
   }
 }
+
+/** ToolSource populates asynchronously. Keep a single observer for this page. */
+let source;
+export async function discoverTools(ready, host = window) {
+  if (typeof host.ToolSource !== "function") return host.document.modelContext.getTools();
+  source ??= new host.ToolSource(host);
+  if (!ready(source.tools)) {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        source.removeEventListener("change", changed);
+        reject(new Error("ToolSource did not reach the expected registration state"));
+      }, 5000);
+      function changed() {
+        if (!ready(source.tools)) return;
+        clearTimeout(timer);
+        source.removeEventListener("change", changed);
+        resolve();
+      }
+      source.addEventListener("change", changed);
+    });
+  }
+  return source.tools;
+}
