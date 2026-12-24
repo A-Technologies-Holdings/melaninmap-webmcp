@@ -49,7 +49,7 @@ test('an injected ToolManager preserves consent denial and cancellation', async 
   expect(result.requests).toBe(1);
   expect(result.writes).toBe(0);
   expect(result.metadata.outputSchema).toEqual({});
-  expect(result.metadata.annotations.consequentialHint).toBe(true);
+  expect(result.metadata.annotations).toMatchObject({ consequentialHint: true, effectHint: "consequential" });
   expect(result.denied.content).toHaveLength(1);
   expect(result.cancelled.content).toHaveLength(1);
 });

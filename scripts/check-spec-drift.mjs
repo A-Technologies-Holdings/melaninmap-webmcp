@@ -49,7 +49,7 @@ export const PACKAGE_DEPENDENCIES = [
   ["interface Window", "toolManager", "register.ts detects window.toolManager"],
   ["interface ToolManager", "registerTool", "register.ts registers incrementally"],
   ["dictionary ToolManagerRegisterToolOptions", "signal", "register.ts forwards registration cancellation"],
-  ["dictionary ToolManagerRegisterToolOptions", "exposedTo", "register.ts forwards origin restrictions"],
+  ["dictionary ToolManagerRegisterToolOptions", "exposedToOrigins", "register.ts forwards origin restrictions"],
   ["dictionary ToolManagerTool", "name", "register.ts identifies the tool"],
   ["dictionary ToolManagerTool", "execute", "register.ts preserves the consent-gated executor"],
   ["dictionary ToolManagerTool", "naturalLanguageProperties", "register.ts nests discovery metadata"],
@@ -58,8 +58,7 @@ export const PACKAGE_DEPENDENCIES = [
   ["dictionary NaturalLanguageProperties", "inputSchema", "register.ts describes arguments"],
   ["dictionary NaturalLanguageProperties", "outputSchema", "register.ts describes results"],
   ["dictionary NaturalLanguageProperties", "annotations", "register.ts forwards tool hints"],
-  ["dictionary ToolAnnotations", "readOnlyHint", "defineTool.ts derives readOnlyHint"],
-  ["dictionary ToolAnnotations", "consequentialHint", "defineTool.ts sets consequentialHint"],
+  ["dictionary ToolAnnotations", "effectHint", "register.ts maps the tool's effect"],
   ["dictionary ToolExecuteCallbackOptions", "signal", "defineTool.ts reads execute's options.signal"],
 ];
 

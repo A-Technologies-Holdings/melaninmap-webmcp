@@ -42,30 +42,27 @@ test("extracts the WebMCP surface from the spec's IDL blocks", () => {
   const { idl, permissionsPolicyFeatures } = baseline.surface;
   assert.deepEqual(Object.keys(idl), [
     "callback ToolExecuteCallback",
-    "dictionary ModelContextGetToolOptions",
     "dictionary NaturalLanguageProperties",
-    "dictionary ToolActivatedEventInit",
     "dictionary ToolAnnotations",
-    "dictionary ToolCancelEventInit",
     "dictionary ToolExecuteCallbackOptions",
     "dictionary ToolExecuteOptions",
     "dictionary ToolManagerRegisterToolOptions",
     "dictionary ToolManagerTool",
-    "interface Document",
-    "interface ModelContext",
+    "dictionary ToolSourceOptions",
+    "enum ToolAudience",
+    "enum ToolEffect",
+    "enum ToolOutputTrust",
     "interface Tool",
-    "interface ToolActivatedEvent",
-    "interface ToolCancelEvent",
+    "interface ToolExecutionError",
     "interface ToolManager",
+    "interface ToolSource",
     "interface Window",
   ]);
-  assert.equal(idl["interface Document"].declaration, "partial interface Document");
-  assert.deepEqual(idl["interface Document"].members, [
-    "[SecureContext, SameObject] readonly attribute ModelContext modelContext",
-  ]);
-  assert.equal(idl["interface ModelContext"].declaration, "[Exposed=Window, SecureContext] interface ModelContext : EventTarget");
+  assert.ok(idl["interface ToolSource"].members.includes("readonly attribute FrozenArray<Tool> tools"));
+  assert.ok(idl["dictionary ToolManagerRegisterToolOptions"].members.includes("sequence<USVString> exposedToOrigins = []"));
+  assert.ok(idl["dictionary ToolAnnotations"].members.includes('ToolEffect effectHint = "unknown"'));
   assert.ok(idl["interface Tool"].members.includes(
-    "Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
+    "Promise<any> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
   ));
   assert.deepEqual(idl["dictionary ToolExecuteOptions"].members, ["AbortSignal signal"]);
   assert.ok(idl["interface ToolManager"].members.includes(
@@ -76,7 +73,7 @@ test("extracts the WebMCP surface from the spec's IDL blocks", () => {
     "callback ToolExecuteCallback = Promise<any> (object inputObject, ToolExecuteCallbackOptions options)",
   );
   assert.deepEqual(idl["dictionary ToolExecuteCallbackOptions"].members, ["required AbortSignal signal"]);
-  assert.deepEqual(permissionsPolicyFeatures, ["tools"]);
+  assert.deepEqual(permissionsPolicyFeatures, ["tool-composition"]);
 });
 
 test("the checked-in snapshot is exactly what the extractor makes of the fixture", async () => {
@@ -96,24 +93,24 @@ test("prose, comments, whitespace and ordering are not drift", () => {
   noisy = replaceOnce(noisy, "  required DOMString name;\n", "\n  // a new comment\n  required   DOMString\n    name;\n");
   noisy = replaceOnce(
     noisy,
-    "  boolean readOnlyHint = false;\n  boolean untrustedContentHint = false;",
-    "  boolean untrustedContentHint = false;\n  /* reordered */ boolean readOnlyHint = false;",
+    "  ToolEffect effectHint = \"unknown\";\n  ToolOutputTrust outputTrustHint = \"unknown\";",
+    "  ToolOutputTrust outputTrustHint = \"unknown\";\n  /* reordered */ ToolEffect effectHint = \"unknown\";",
   );
   assert.deepEqual(drift(noisy), []);
 
   // Every block reversed in document order.
   const blocks = extractIdlBlocks(fixture);
   const reordered = blocks.reverse().map((block) => `<xmp class="idl">${block}</xmp>`).join("\n<p>between</p>\n");
-  assert.deepEqual(drift(`${reordered}\n<dfn permission>tools</dfn>`), []);
+  assert.deepEqual(drift(`${reordered}\n<dfn permission>tool-composition</dfn>`), []);
 });
 
 test("commented-out IDL and definitions are not normative", () => {
   const commented = fixture
     .replace(/<xmp class="idl">\npartial interface Window[\s\S]*?<\/xmp>/, (block) => `<!--\n${block}\n-->`)
-    .replace("permission>tools</dfn>", "permission>tools</dfn><!-- <dfn permission>old</dfn> -->");
+    .replace("permission>tool-composition</dfn>", "permission>tool-composition</dfn><!-- <dfn permission>old</dfn> -->");
   const { surface, names } = extractSurface(commented);
   assert.equal(surface.idl["interface Window"], undefined);
-  assert.deepEqual(surface.permissionsPolicyFeatures, ["tools"]);
+  assert.deepEqual(surface.permissionsPolicyFeatures, ["tool-composition"]);
   assert.deepEqual(
     missingDependencies(names).map(([definition, member]) => `${definition}.${member}`),
     ["interface Window.toolManager"],
@@ -145,8 +142,8 @@ test("blocks marked exclude and non-IDL code are ignored", () => {
 });
 
 test("a removed member is drift", () => {
-  const changed = replaceOnce(fixture, "  attribute EventHandler ontoolcancel;\n", "");
-  assert.deepEqual(drift(changed), ["~ interface ToolManager", "    - attribute EventHandler ontoolcancel"]);
+  const changed = replaceOnce(fixture, "  attribute EventHandler onchange;\n", "");
+  assert.deepEqual(drift(changed), ["~ interface ToolSource", "    - attribute EventHandler onchange"]);
 });
 
 test("a changed signature is drift, shown as remove plus add", () => {
@@ -165,25 +162,25 @@ test("a changed signature is drift, shown as remove plus add", () => {
 test("an extended-attribute change is drift", () => {
   const changed = replaceOnce(
     fixture,
-    "[Exposed=Window, SecureContext]\ninterface ModelContext",
-    "[Exposed=(Window,Worker), SecureContext]\ninterface ModelContext",
+    "[Exposed=Window, SecureContext]\ninterface ToolSource",
+    "[Exposed=(Window,Worker), SecureContext]\ninterface ToolSource",
   );
   assert.deepEqual(drift(changed), [
-    "~ interface ModelContext",
-    "    - [Exposed=Window, SecureContext] interface ModelContext : EventTarget",
-    "    + [Exposed=(Window, Worker), SecureContext] interface ModelContext : EventTarget",
+    "~ interface ToolSource",
+    "    - [Exposed=Window, SecureContext] interface ToolSource : EventTarget",
+    "    + [Exposed=(Window, Worker), SecureContext] interface ToolSource : EventTarget",
   ]);
 });
 
 test("a new definition and a renamed policy feature are drift", () => {
-  const changed = replaceOnce(fixture, "permission>tools</dfn>", "permission>webmcp</dfn>")
+  const changed = replaceOnce(fixture, "permission>tool-composition</dfn>", "permission>webmcp</dfn>")
     + '\n<xmp class="idl">\npartial interface SubmitEvent {\n  readonly attribute boolean agentInvoked;\n};\n</xmp>\n';
   assert.deepEqual(drift(changed), [
     "+ interface SubmitEvent  (added)",
     "    + partial interface SubmitEvent",
     "    + readonly attribute boolean agentInvoked",
     "~ permissions-policy features",
-    "    - tools",
+    "    - tool-composition",
     "    + webmcp",
   ]);
 });
@@ -223,7 +220,7 @@ function capture() {
 }
 
 test("CLI exit status separates no drift, drift, missing source, network and extraction failures", async (t) => {
-  const changed = replaceOnce(fixture, "  attribute EventHandler ontoolcancel;\n", "");
+  const changed = replaceOnce(fixture, "  attribute EventHandler onchange;\n", "");
   const server = await serve({
     "/spec.bs": { body: fixture },
     "/changed.bs": { body: changed },
@@ -245,7 +242,7 @@ test("CLI exit status separates no drift, drift, missing source, network and ext
 
   const drifted = await run("/changed.bs");
   assert.equal(drifted.code, EXIT.drift);
-  assert.match(drifted.err.join("\n"), /SPEC DRIFT[\s\S]*- attribute EventHandler ontoolcancel/);
+  assert.match(drifted.err.join("\n"), /SPEC DRIFT[\s\S]*- attribute EventHandler onchange/);
 
   const missing = await run("/gone.bs");
   assert.equal(missing.code, EXIT.drift);

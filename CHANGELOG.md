@@ -7,6 +7,11 @@ versioned path.
 
 ## [Unreleased]
 
+- Support ToolManager registration with the December 24 draft's origin list
+  and effect annotations. Keep the original consent callback and older hosts.
+- Exercise ToolSource discovery and structured results alongside the legacy
+  browser tests.
+
 - Enforce confirmation and proof deadlines even when timer delivery is late.
 - Preserve attempted registrations after synchronous host failures and
   remove lifecycle listeners after rejected registrations.

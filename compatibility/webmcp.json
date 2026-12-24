@@ -1,9 +1,9 @@
 {
   "$schema": "./webmcp.schema.json",
-  "libraryVersion": "1.2.1",
+  "libraryVersion": "1.3.0",
   "specSnapshot": {
     "repository": "webmachinelearning/webmcp",
-    "commit": "2821e35d9e03ddd9185f8eaf8bb76c76a316d9fc",
+    "commit": "33c77fa7c2a20c1fec95dfae0eb287041d5b7980",
     "status": "offline-validated"
   },
   "browser": {

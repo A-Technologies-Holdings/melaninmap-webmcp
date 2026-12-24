@@ -305,10 +305,21 @@ function detectHost(): (DetectedModelContext & { identity: object }) | null {
         identity: manager,
         registerTool(tool, options) {
           const { name, execute, title, description, inputSchema, annotations, outputSchema = {} } = tool;
+          // Use one call across draft versions. Web IDL ignores unknown
+          // dictionary keys. Both names carry the same validated origins.
+          const registration = options?.exposedTo
+            ? { ...options, exposedToOrigins: options.exposedTo }
+            : options;
+          const hints = annotations && {
+            ...annotations,
+            effectHint: annotations.consequentialHint === true ? "consequential"
+              : annotations.readOnlyHint === true ? "none"
+              : annotations.effectHint ?? "unknown",
+          };
           return register.call(manager, {
             name, execute,
-            naturalLanguageProperties: { title, description, inputSchema, outputSchema, annotations },
-          }, options);
+            naturalLanguageProperties: { title, description, inputSchema, outputSchema, annotations: hints },
+          }, registration);
         },
       };
     }

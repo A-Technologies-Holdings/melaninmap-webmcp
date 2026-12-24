@@ -5,20 +5,14 @@
     "path": "index.bs",
     "ref": "main",
     "url": "https://raw.githubusercontent.com/webmachinelearning/webmcp/main/index.bs",
-    "commit": "2821e35d9e03ddd9185f8eaf8bb76c76a316d9fc",
-    "commitDate": "2026-12-18T18:31:14Z"
+    "commit": "33c77fa7c2a20c1fec95dfae0eb287041d5b7980",
+    "commitDate": "2026-12-24T00:01:56Z"
   },
   "surface": {
     "idl": {
       "callback ToolExecuteCallback": {
         "declaration": "callback ToolExecuteCallback = Promise<any> (object inputObject, ToolExecuteCallbackOptions options)",
         "members": []
-      },
-      "dictionary ModelContextGetToolOptions": {
-        "declaration": "dictionary ModelContextGetToolOptions",
-        "members": [
-          "sequence<USVString> fromOrigins"
-        ]
       },
       "dictionary NaturalLanguageProperties": {
         "declaration": "dictionary NaturalLanguageProperties",
@@ -30,25 +24,12 @@
           "required object outputSchema"
         ]
       },
-      "dictionary ToolActivatedEventInit": {
-        "declaration": "dictionary ToolActivatedEventInit : EventInit",
-        "members": [
-          "DOMString toolName = \"\""
-        ]
-      },
       "dictionary ToolAnnotations": {
         "declaration": "dictionary ToolAnnotations",
         "members": [
-          "boolean consequentialHint = false",
-          "boolean debugging = false",
-          "boolean readOnlyHint = false",
-          "boolean untrustedContentHint = false"
-        ]
-      },
-      "dictionary ToolCancelEventInit": {
-        "declaration": "dictionary ToolCancelEventInit : EventInit",
-        "members": [
-          "DOMString toolName = \"\""
+          "ToolAudience audienceHint = \"unknown\"",
+          "ToolEffect effectHint = \"unknown\"",
+          "ToolOutputTrust outputTrustHint = \"unknown\""
         ]
       },
       "dictionary ToolExecuteCallbackOptions": {
@@ -67,7 +48,8 @@
         "declaration": "dictionary ToolManagerRegisterToolOptions",
         "members": [
           "AbortSignal signal",
-          "sequence<USVString> exposedTo = []"
+          "sequence<USVString> composedUnderAncestorOrigins = []",
+          "sequence<USVString> exposedToOrigins = []"
         ]
       },
       "dictionary ToolManagerTool": {
@@ -78,23 +60,29 @@
           "required ToolExecuteCallback execute"
         ]
       },
-      "interface Document": {
-        "declaration": "partial interface Document",
+      "dictionary ToolSourceOptions": {
+        "declaration": "dictionary ToolSourceOptions",
         "members": [
-          "[SecureContext, SameObject] readonly attribute ModelContext modelContext"
+          "AbortSignal signal",
+          "sequence<USVString> fromOrigins = []"
         ]
       },
-      "interface ModelContext": {
-        "declaration": "[Exposed=Window, SecureContext] interface ModelContext : EventTarget",
-        "members": [
-          "Promise<sequence<Tool>> getTools(optional ModelContextGetToolOptions options = {})",
-          "attribute EventHandler ontoolchange"
-        ]
+      "enum ToolAudience": {
+        "declaration": "enum ToolAudience { \"unknown\", \"user\", \"developer\" }",
+        "members": []
+      },
+      "enum ToolEffect": {
+        "declaration": "enum ToolEffect { \"unknown\", \"none\", \"modifies\", \"consequential\" }",
+        "members": []
+      },
+      "enum ToolOutputTrust": {
+        "declaration": "enum ToolOutputTrust { \"unknown\", \"trusted\", \"untrusted\" }",
+        "members": []
       },
       "interface Tool": {
         "declaration": "[Exposed=Window, SecureContext] interface Tool",
         "members": [
-          "Promise<DOMString> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
+          "Promise<any> execute(optional object inputObject, optional ToolExecuteOptions options = {})",
           "readonly attribute DOMString description",
           "readonly attribute DOMString name",
           "readonly attribute DOMString title",
@@ -105,27 +93,26 @@
           "readonly attribute object? outputSchema"
         ]
       },
-      "interface ToolActivatedEvent": {
-        "declaration": "[Exposed=Window, SecureContext] interface ToolActivatedEvent : Event",
+      "interface ToolExecutionError": {
+        "declaration": "[Exposed=Window, SecureContext, Serializable] interface ToolExecutionError : DOMException",
         "members": [
-          "constructor(DOMString type, optional ToolActivatedEventInit eventInitDict = {})",
-          "readonly attribute DOMString toolName"
-        ]
-      },
-      "interface ToolCancelEvent": {
-        "declaration": "[Exposed=Window, SecureContext] interface ToolCancelEvent : Event",
-        "members": [
-          "constructor(DOMString type, optional ToolCancelEventInit eventInitDict = {})",
-          "readonly attribute DOMString toolName"
+          "readonly attribute any cause"
         ]
       },
       "interface ToolManager": {
-        "declaration": "[Exposed=Window, SecureContext] interface ToolManager : EventTarget",
+        "declaration": "[Exposed=Window, SecureContext] interface ToolManager",
         "members": [
           "Promise<undefined> registerTool(ToolManagerTool tool, optional ToolManagerRegisterToolOptions options = {})",
-          "attribute EventHandler ontoolactivated",
-          "attribute EventHandler ontoolcancel",
           "undefined waitForToolsUntil(Promise<any> promise)"
+        ]
+      },
+      "interface ToolSource": {
+        "declaration": "[Exposed=Window, SecureContext] interface ToolSource : EventTarget",
+        "members": [
+          "attribute EventHandler onchange",
+          "constructor(WindowProxy source, optional ToolSourceOptions options = {})",
+          "readonly attribute FrozenArray<Tool> tools",
+          "readonly attribute WindowProxy source"
         ]
       },
       "interface Window": {
@@ -136,7 +123,7 @@
       }
     },
     "permissionsPolicyFeatures": [
-      "tools"
+      "tool-composition"
     ]
   }
 }
