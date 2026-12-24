@@ -5,13 +5,16 @@ project follows the compatibility contract in [CONTRIBUTING.md](./CONTRIBUTING.m
 published tool names and schemas are stable surfaces and only change on a new
 versioned path.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-24
+
+This release candidate adds support for the December 24 WebMCP draft and
+tightens consent handling. The tool manifest retains its own version,
+`1.1.0`. The published schemas are unchanged from SDK 1.2.0.
 
 - Support ToolManager registration with the December 24 draft's origin list
   and effect annotations. Keep the original consent callback and older hosts.
 - Exercise ToolSource discovery and structured results alongside the legacy
   browser tests.
-
 - Enforce confirmation and proof deadlines even when timer delivery is late.
 - Preserve attempted registrations after synchronous host failures and
   remove lifecycle listeners after rejected registrations.
@@ -28,9 +31,8 @@ versioned path.
 
 ## [1.2.1] - 2026-11-21
 
-Patch release: `schemas/melaninmap.tools.json` `version` now tracks the
-package version again (1.2.0 shipped it pinned at 1.1.0). No tool names,
-schemas, or behavior changed.
+The Git tag updated the package and compatibility metadata to 1.2.1.
+The tool manifest stayed at 1.1.0. No tool names, schemas or behavior changed.
 
 ## [1.2.0] - 2026-11-15
 
